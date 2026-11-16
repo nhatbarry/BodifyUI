@@ -134,7 +134,12 @@ BodySide? clearestSide(
 /// frame and a short one two metres further back; a raw pixel offset is not.
 ///
 /// The sign says which way: positive when the point sags below the line as
-/// drawn on screen, negative when it rides above it.
+/// drawn on screen, negative when it rides above it - **whichever end of the
+/// line is passed first**. That last part was missing once: the sign followed
+/// the direction from [start] to [end], so a user lying with their head to
+/// the right of the frame had a sag reported as a pike and was told to drop
+/// hips that were already too low. "Below" only means something for a line
+/// that is not vertical; for a body standing upright, use the magnitude.
 double offsetFromLine(
   PoseLandmark start,
   PoseLandmark point,
@@ -146,7 +151,36 @@ double offsetFromLine(
   if (length < 1) return 0;
 
   // Cross product of (end - start) with (point - start), divided by the
-  // length: the perpendicular distance, keeping its sign.
+  // length: the perpendicular distance. Its sign flips with the direction
+  // the line runs in, so the line is read left to right before it is used.
   final cross = dx * (point.y - start.y) - dy * (point.x - start.x);
-  return cross / (length * length);
+  final below = dx >= 0 ? cross : -cross;
+  return below / (length * length);
 }
+
+/// The landmark on [side] of the body, out of a left/right pair.
+PoseLandmark? sideLandmark(
+  Pose pose,
+  BodySideId side, {
+  required PoseLandmarkType left,
+  required PoseLandmarkType right,
+}) =>
+    pose.landmarks[side == BodySideId.left ? left : right];
+
+/// How far apart two landmarks are, in image pixels.
+double landmarkDistance(PoseLandmark a, PoseLandmark b) {
+  final dx = a.x - b.x;
+  final dy = a.y - b.y;
+  return math.sqrt(dx * dx + dy * dy);
+}
+
+/// Degrees the line from [bottom] up to [top] leans away from vertical.
+///
+/// 0 with [top] directly above [bottom], positive leaning towards the right
+/// of the image and negative towards the left - so a body lying down reads
+/// about ±90. Signed on purpose: a torso rocking back and forth is told
+/// apart from one that simply stands at a slight angle by comparing against
+/// how it stood at rest, and an unsigned lean cannot see a swing that
+/// passes through upright.
+double leanFromVertical(PoseLandmark top, PoseLandmark bottom) =>
+    math.atan2(top.x - bottom.x, bottom.y - top.y) * 180 / math.pi;

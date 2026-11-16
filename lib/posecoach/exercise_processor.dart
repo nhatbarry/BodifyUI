@@ -1,6 +1,7 @@
 import 'package:google_mlkit_pose_detection/google_mlkit_pose_detection.dart';
 
 import 'feedback_cue.dart';
+import 'setup_guide.dart';
 
 /// Where in a rep the user currently is.
 enum RepStage {
@@ -171,6 +172,44 @@ abstract class ExerciseProcessor {
   /// differs with it - a squat counts nothing filmed from the front.
   String get setupHintKey => 'msg_ai_get_in_frame';
 
+  /// The moving figure that shows the camera angle this exercise needs, or
+  /// null when it has none yet - the screen then opens straight onto the
+  /// preview, as it always did.
+  SetupGuide? get setupGuide => null;
+
+  /// The guide for one catalog exercise, by its `exercise_id`.
+  ///
+  /// One algorithm can serve exercises done in different postures - a leg
+  /// raise lying down or hanging, a curl standing or seated - and the camera
+  /// is placed differently for each. A processor that knows which of its
+  /// exercises differ names them here; anything else gets [setupGuide].
+  SetupGuide? setupGuideFor(int exerciseId) => setupGuide;
+
+  /// What the progress bar is called. "Depth" suits a squat and a push-up;
+  /// nobody curls a dumbbell deeper.
+  String get rangeLabelKey => 'label_ai_depth';
+
+  /// What to say about a movement that started but stopped short of
+  /// [milestone1Angle]. The reason is always the same - not far enough to
+  /// count - but "go deeper" is the wrong words for an arm coming up.
+  FeedbackCue get shallowCue => FeedbackCue.goDeeper;
+
+  /// What to say when the user heads back into the next rep without having
+  /// returned to [restAngle], or null to say nothing.
+  ///
+  /// A rep only closes at the top, so somebody who never straightens their
+  /// arms between curls watches the counter stand still with no idea why.
+  /// Null by default, which leaves the push-up and the squat exactly as they
+  /// were tuned; the exercises added after them name their own cue.
+  FeedbackCue? get incompleteReturnCue => null;
+
+  /// How far back up from the bottom the user must have come before turning
+  /// round counts as an unfinished rep rather than a wobble at the bottom.
+  double get minRiseBeforeReversal => 25;
+
+  /// How far they must then drop again for it to be a turn and not jitter.
+  double get reversalMargin => 15;
+
   /// Anything worth telling the user about their form on this frame.
   FeedbackCue? checkForm(Pose pose, double angle, RepStage stage);
 
@@ -205,6 +244,11 @@ abstract class ExerciseProcessor {
   /// Deepest single reading on this attempt - only used to tell a real dip
   /// from standing still, never to score.
   double _touchedDeepest = double.infinity;
+
+  /// The lowest angle since the movement last turned, and the highest it has
+  /// climbed back to since - what [_turnedBackEarly] reads.
+  double _turnLow = double.infinity;
+  double _turnHigh = double.negativeInfinity;
 
   int get repCount => _reps;
   int get score => _score;
@@ -252,6 +296,8 @@ abstract class ExerciseProcessor {
 
     if (_repStartedAt != null && _framesUp >= debounceFrames) {
       (justScored, cue) = _closeAttempt(now);
+    } else if (_repStartedAt != null) {
+      cue = _turnedBackEarly(angle);
     }
 
     return ProcessorResult(
@@ -272,6 +318,14 @@ abstract class ExerciseProcessor {
   void _track(double angle, DateTime now) {
     if (angle < _touchedDeepest) _touchedDeepest = angle;
 
+    // A new low restarts the climb measured from it.
+    if (angle <= _turnLow) {
+      _turnLow = angle;
+      _turnHigh = angle;
+    } else if (angle > _turnHigh) {
+      _turnHigh = angle;
+    }
+
     _recent.add(angle);
     if (_recent.length > dwellFrames) _recent.removeAt(0);
     if (_recent.length < dwellFrames) return;
@@ -289,6 +343,26 @@ abstract class ExerciseProcessor {
     }
   }
 
+  /// Whether the user, past a real bottom and on the way back, has turned
+  /// down again short of the top - and if so, what to tell them.
+  ///
+  /// Measured as a climb and a drop rather than a level reached, so it sees
+  /// the two ways a rep is left unfinished: nearly back to the top, and
+  /// pulsing in the bottom half without ever coming close. A wobble at the
+  /// bottom is neither - it does not climb [minRiseBeforeReversal].
+  FeedbackCue? _turnedBackEarly(double angle) {
+    final cue = incompleteReturnCue;
+    if (cue == null || _stage != RepStage.down) return null;
+    if (_turnHigh - _turnLow < minRiseBeforeReversal) return null;
+    if (angle > _turnHigh - reversalMargin) return null;
+
+    // Measure afresh from here: saying it again takes another climb and
+    // another drop, not the rest of this one.
+    _turnLow = angle;
+    _turnHigh = angle;
+    return cue;
+  }
+
   /// Back at the top: decides whether what just happened was a rep, and
   /// resets for the next attempt either way.
   (int?, FeedbackCue?) _closeAttempt(DateTime now) {
@@ -302,12 +376,14 @@ abstract class ExerciseProcessor {
     _recent.clear();
     _heldDeepest = double.infinity;
     _touchedDeepest = double.infinity;
+    _turnLow = double.infinity;
+    _turnHigh = double.negativeInfinity;
     _stage = RepStage.up;
 
     if (held > milestone1Angle) {
       // Came back up without ever holding a real bottom. Not a rep, but a dip
       // the user clearly meant is worth a word.
-      return (null, dipped ? FeedbackCue.goDeeper : null);
+      return (null, dipped ? shallowCue : null);
     }
     if (duration < minRepDuration) {
       return (null, FeedbackCue.slowDown);
@@ -357,6 +433,8 @@ abstract class ExerciseProcessor {
     _recent.clear();
     _heldDeepest = double.infinity;
     _touchedDeepest = double.infinity;
+    _turnLow = double.infinity;
+    _turnHigh = double.negativeInfinity;
     repScores.clear();
   }
 }

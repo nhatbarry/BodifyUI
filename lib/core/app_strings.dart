@@ -468,6 +468,8 @@ class AppStrings {
     'label_ai_depth': 'Độ sâu',
     'btn_ai_finish_set': 'Xong set',
     'msg_ai_get_in_frame': 'Đặt điện thoại sao cho thấy cả người bạn',
+    'msg_ai_guide_title': 'Vui lòng đặt máy quay để lấy được góc độ này',
+    'msg_ai_guide_skip': 'Chạm bất kỳ đâu để bỏ qua',
     'msg_ai_no_reps': 'Chưa ghi nhận rep nào. Thoát mà không lưu?',
     'msg_cue_go_deeper': 'Xuống sâu hơn nữa',
     'msg_cue_raise_hips': 'Nâng hông lên, giữ thân thẳng',
@@ -477,6 +479,30 @@ class AppStrings {
     'msg_cue_heels_down': 'Giữ gót chân trên sàn',
     'msg_ai_squat_setup':
         'Đặt điện thoại ngang hông, quay nghiêng người sang một bên để thấy cả hông, gối và cổ chân',
+    'label_ai_range': 'Biên độ',
+    'msg_cue_knee_behind_toes': 'Đầu gối đừng vượt quá mũi chân',
+    'msg_cue_stand_tall': 'Đứng thẳng dậy sau mỗi rep',
+    'msg_cue_curl_higher': 'Cuốn tay lên cao hơn',
+    'msg_cue_extend_arms': 'Duỗi thẳng tay ở cuối mỗi rep',
+    'msg_cue_pin_elbows': 'Giữ khuỷu tay sát thân',
+    'msg_cue_no_swing': 'Giữ yên thân người, đừng đung đưa',
+    'msg_cue_raise_legs_higher': 'Nâng chân cao hơn',
+    'msg_cue_raise_knees_higher': 'Nâng gối cao hơn',
+    'msg_cue_lower_legs_fully': 'Hạ chân xuống hết tầm',
+    'msg_cue_legs_straight': 'Giữ thẳng chân',
+    'msg_cue_sit_up_higher': 'Ngồi dậy cao hơn',
+    'msg_cue_lie_back_fully': 'Hạ lưng xuống sát sàn sau mỗi rep',
+    'msg_cue_feet_down': 'Giữ bàn chân trên sàn',
+    'msg_ai_lunge_setup':
+        'Đặt điện thoại ngang hông, quay nghiêng người sang một bên để thấy cả hai chân',
+    'msg_ai_curl_setup':
+        'Đặt điện thoại ngang ngực, quay nghiêng người để tay tập ở phía máy quay',
+    'msg_ai_leg_raise_setup':
+        'Quay nghiêng người so với máy quay để thấy từ vai đến bàn chân, nằm hay treo xà đều vậy',
+    'msg_ai_situp_setup':
+        'Đặt điện thoại thấp sát sàn, nằm ngang trước máy quay để thấy từ vai đến bàn chân',
+    'msg_ai_pushup_setup':
+        'Đặt điện thoại thấp sát sàn, quay nghiêng người để thấy từ vai đến cổ chân',
     'title_camera_permission': 'Cần quyền camera',
     'msg_camera_permission':
         'Bodify cần camera để đếm rep và góp ý tư thế. Video không được ghi lại hay gửi đi đâu cả.',
@@ -1050,6 +1076,8 @@ class AppStrings {
     'label_ai_depth': 'Depth',
     'btn_ai_finish_set': 'Finish set',
     'msg_ai_get_in_frame': 'Prop the phone so your whole body is in frame',
+    'msg_ai_guide_title': 'Please place the camera so it sees this angle',
+    'msg_ai_guide_skip': 'Tap anywhere to skip',
     'msg_ai_no_reps': 'No reps counted. Leave without saving?',
     'msg_cue_go_deeper': 'Go deeper',
     'msg_cue_raise_hips': 'Raise your hips, keep your body straight',
@@ -1059,6 +1087,30 @@ class AppStrings {
     'msg_cue_heels_down': 'Keep your heels on the floor',
     'msg_ai_squat_setup':
         'Prop the phone at hip height and stand side-on so your hip, knee and ankle are visible',
+    'label_ai_range': 'Range',
+    'msg_cue_knee_behind_toes': 'Do not let your knee travel past your toes',
+    'msg_cue_stand_tall': 'Stand all the way up after each rep',
+    'msg_cue_curl_higher': 'Curl higher',
+    'msg_cue_extend_arms': 'Straighten your arms at the end of each rep',
+    'msg_cue_pin_elbows': 'Keep your elbows at your sides',
+    'msg_cue_no_swing': 'Keep your body still, do not swing',
+    'msg_cue_raise_legs_higher': 'Raise your legs higher',
+    'msg_cue_raise_knees_higher': 'Bring your knees higher',
+    'msg_cue_lower_legs_fully': 'Lower your legs all the way',
+    'msg_cue_legs_straight': 'Keep your legs straight',
+    'msg_cue_sit_up_higher': 'Sit up higher',
+    'msg_cue_lie_back_fully': 'Lower your back to the floor after each rep',
+    'msg_cue_feet_down': 'Keep your feet on the floor',
+    'msg_ai_lunge_setup':
+        'Prop the phone at hip height and stand side-on so both legs are visible',
+    'msg_ai_curl_setup':
+        'Prop the phone at chest height and stand side-on, working arm towards the camera',
+    'msg_ai_leg_raise_setup':
+        'Be side-on to the camera, in frame from shoulders to feet, lying down or hanging',
+    'msg_ai_situp_setup':
+        'Prop the phone low to the floor and lie side-on to it, in frame from shoulders to feet',
+    'msg_ai_pushup_setup':
+        'Prop the phone low to the floor and get side-on to it, in frame from shoulders to ankles',
     'title_camera_permission': 'Camera access needed',
     'msg_camera_permission':
         'Bodify uses the camera to count reps and check your form. Nothing is recorded or uploaded.',

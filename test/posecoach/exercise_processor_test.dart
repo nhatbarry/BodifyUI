@@ -12,7 +12,18 @@ class _ScriptedProcessor extends ExerciseProcessor {
   double? next;
   final double _smoothing;
 
-  _ScriptedProcessor({double smoothing = 1.0}) : _smoothing = smoothing;
+  /// The two cues an exercise may word for itself. Left null, the processor
+  /// behaves as the push-up and the squat always have.
+  final FeedbackCue? shallow;
+  final FeedbackCue? incomplete;
+
+  _ScriptedProcessor({double smoothing = 1.0, this.shallow, this.incomplete})
+      : _smoothing = smoothing;
+
+  @override
+  FeedbackCue get shallowCue => shallow ?? super.shallowCue;
+  @override
+  FeedbackCue? get incompleteReturnCue => incomplete;
 
   @override
   String get algorithm => 'test_v1';
@@ -201,5 +212,83 @@ void main() {
     // And the "start at the top" rule applies again.
     _play(p, [80, 80, 130, 170, 170]);
     expect(p.repCount, 0);
+  });
+
+  test('an exercise can put a shallow rep in its own words', () {
+    final p = _ScriptedProcessor(shallow: FeedbackCue.curlHigher);
+    final cues = _play(p, _rep(135)).map((r) => r.cue);
+    expect(cues, contains(FeedbackCue.curlHigher));
+    expect(cues, isNot(contains(FeedbackCue.goDeeper)));
+  });
+
+  group('turning back before the top', () {
+    // Down to a real bottom, most of the way back up, down again - and only
+    // then all the way up.
+    const almostBack = <double>[
+      170, 170, 150, 120, 90, 90, 90, 110, 130, 140, //
+      125, 105, 90, 90, 90, 120, 150, 170, 170,
+    ];
+
+    test('is cued once the drop is unmistakable', () {
+      final p = _ScriptedProcessor(incomplete: FeedbackCue.extendArms);
+      final results = _play(p, almostBack);
+      final cued = [
+        for (var i = 0; i < results.length; i++)
+          if (results[i].cue == FeedbackCue.extendArms) i,
+      ];
+      // On the 125, the first frame fifteen degrees under the 140 it reached.
+      expect(cued, [10]);
+      // Two bottoms, one return to the top: one rep.
+      expect(p.repCount, 1);
+    });
+
+    test('is said about pulses in the bottom half as well', () {
+      final p = _ScriptedProcessor(incomplete: FeedbackCue.extendArms);
+      final results = _play(
+        p,
+        [170, 170, 150, 120, 90, 90, 90, 105, 120, 100, 90, 90],
+      );
+      expect(results.map((r) => r.cue), contains(FeedbackCue.extendArms));
+    });
+
+    test('is not confused with a wobble at the bottom', () {
+      final p = _ScriptedProcessor(incomplete: FeedbackCue.extendArms);
+      final results = _play(
+        p,
+        [170, 170, 150, 120, 90, 90, 96, 88, 97, 90, 120, 150, 170, 170],
+      );
+      expect(results.every((r) => r.cue == null), isTrue);
+      expect(p.repCount, 1);
+    });
+
+    test('is not confused with a small bounce out of the bottom', () {
+      // Up eighteen degrees and back - a real drop, but nobody was on their
+      // way to the top.
+      final p = _ScriptedProcessor(incomplete: FeedbackCue.extendArms);
+      final results = _play(
+        p,
+        [170, 170, 150, 120, 90, 90, 90, 108, 92, 90, 90, 120, 150, 170, 170],
+      );
+      expect(results.every((r) => r.cue == null), isTrue);
+      expect(p.repCount, 1);
+    });
+
+    test('is not confused with going down in two stages', () {
+      final p = _ScriptedProcessor(incomplete: FeedbackCue.extendArms);
+      final results = _play(
+        p,
+        [170, 170, 150, 120, 100, 100, 108, 95, 80, 80, 80, 120, 150, 170, 170],
+      );
+      expect(results.every((r) => r.cue == null), isTrue);
+      expect(p.repScores, [100]);
+    });
+
+    test('says nothing for an exercise that has not asked for it', () {
+      // The push-up and the squat: tuned before this existed, and unchanged.
+      final p = _ScriptedProcessor();
+      final results = _play(p, almostBack);
+      expect(results.every((r) => r.cue == null), isTrue);
+      expect(p.repCount, 1);
+    });
   });
 }

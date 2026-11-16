@@ -16,6 +16,8 @@ import '../../posecoach/exercise_processor.dart';
 import '../../posecoach/exercise_processor_factory.dart';
 import '../../posecoach/feedback_cue.dart';
 import '../../posecoach/pose_overlay_painter.dart';
+import '../../posecoach/setup_guide.dart';
+import '../../posecoach/setup_guide_overlay.dart';
 import '../../posecoach/skeleton_animator.dart';
 import '../../posecoach/tts_coach.dart';
 
@@ -85,6 +87,16 @@ class _LiveCameraSetViewState extends State<LiveCameraSetView>
   int _reps = 0;
   int _score = 0;
   FeedbackCue? _cue;
+
+  /// Whether the "film me from here" guide is still over the preview. Up from
+  /// the start for an exercise that has one, and gone for the rest of the set
+  /// once dismissed - flipping the lens does not bring it back.
+  late bool _showGuide = _guide != null;
+
+  /// The guide for this exercise in particular - a seated curl shows a
+  /// bench, a hanging leg raise a bar - rather than its algorithm's default.
+  late final SetupGuide? _guide =
+      _processor?.setupGuideFor(widget.exercise.exerciseId);
 
   /// What the depth bar shows, eased towards [_targetDepth] every screen
   /// frame. A notifier rather than state, so the bar repaints on its own
@@ -312,6 +324,11 @@ class _LiveCameraSetViewState extends State<LiveCameraSetView>
           _reps = result.repCount;
           _score = result.score;
           _hasPose = true;
+          // The guide comes down by a tap, but a user who propped the phone
+          // and walked back to their spot cannot reach it. A rep counted
+          // means they found the angle, and the counter must not stay behind
+          // a scrim for the rest of the set.
+          if (_reps > 0) _showGuide = false;
         });
       }
     } catch (_) {
@@ -445,10 +462,32 @@ class _LiveCameraSetViewState extends State<LiveCameraSetView>
             if (_controller != null && _controller!.value.isInitialized) ...[
               _buildSkeleton(),
               _buildHud(),
+              _buildSetupGuide(),
             ],
           ],
         ),
       ),
+    );
+  }
+
+  /// Where to put the phone, over everything else until the user taps.
+  ///
+  /// Only once the camera is running: the preview showing through the scrim
+  /// is half the point, and over the permission wall it would hide the one
+  /// button that matters. The camera keeps detecting underneath, so a set
+  /// started without dismissing it is still counted.
+  Widget _buildSetupGuide() {
+    final guide = _guide;
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 200),
+      child: _showGuide && guide != null
+          ? CameraSetupGuideOverlay(
+              key: const ValueKey('setup-guide'),
+              guide: guide,
+              hintKey: _processor!.setupHintKey,
+              onDismiss: () => setState(() => _showGuide = false),
+            )
+          : const SizedBox.shrink(),
     );
   }
 
@@ -620,7 +659,9 @@ class _LiveCameraSetViewState extends State<LiveCameraSetView>
                     fontWeight: FontWeight.w700)),
           ),
         const Spacer(),
-        if (_reps == 0 && !_hasPose)
+        // Not while the guide is up: it shows this same sentence, and a
+        // second copy would ghost through the scrim underneath it.
+        if (_reps == 0 && !_hasPose && !_showGuide)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Text(tr(_processor?.setupHintKey ?? 'msg_ai_get_in_frame'),
@@ -713,7 +754,7 @@ class _LiveCameraSetViewState extends State<LiveCameraSetView>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(tr('label_ai_depth'),
+        Text(tr(_processor?.rangeLabelKey ?? 'label_ai_depth'),
             style: const TextStyle(color: Colors.white54, fontSize: 10)),
         const SizedBox(height: 4),
         LayoutBuilder(

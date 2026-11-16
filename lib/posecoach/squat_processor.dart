@@ -5,6 +5,7 @@ import 'package:google_mlkit_pose_detection/google_mlkit_pose_detection.dart';
 import 'exercise_processor.dart';
 import 'feedback_cue.dart';
 import 'pose_geometry.dart';
+import 'setup_guide.dart';
 
 /// Squats, counted from the knee.
 ///
@@ -68,6 +69,10 @@ class SquatProcessor extends ExerciseProcessor {
 
   @override
   String get setupHintKey => 'msg_ai_squat_setup';
+
+  /// Side-on, with the knee angle picked out: the one view this counts from.
+  @override
+  SetupGuide? get setupGuide => squatSetupGuide;
 
   /// Torso lean from vertical, in degrees, past which the chest is said to be
   /// dropping. A good back squat leans 30-45; past 55 the hips are rising

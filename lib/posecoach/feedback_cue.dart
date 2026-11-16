@@ -25,7 +25,48 @@ enum FeedbackCue {
   chestUp('msg_cue_chest_up'),
 
   /// Squat: weight rolling onto the toes, heels leaving the floor.
-  heelsDown('msg_cue_heels_down');
+  heelsDown('msg_cue_heels_down'),
+
+  /// Lunge: the front knee well out past the toes - the stride is too short
+  /// and the knee is taking what the hip should.
+  kneeBehindToes('msg_cue_knee_behind_toes'),
+
+  /// Lunge: dropped into the next rep without standing up from the last.
+  standTall('msg_cue_stand_tall'),
+
+  /// Curl: the arm came up, but not far enough for the rep to count.
+  curlHigher('msg_cue_curl_higher'),
+
+  /// Curl: started the next rep with the arm still bent.
+  extendArms('msg_cue_extend_arms'),
+
+  /// Curl: the upper arm swinging away from the body, which hands the lift
+  /// to the shoulder.
+  pinElbows('msg_cue_pin_elbows'),
+
+  /// Curl, hanging raises: the torso rocking to throw the weight up.
+  noSwing('msg_cue_no_swing'),
+
+  /// Leg raise: the legs came up, but not far enough to count.
+  raiseLegsHigher('msg_cue_raise_legs_higher'),
+
+  /// Knee raise: the same, in the words that fit bent knees.
+  raiseKneesHigher('msg_cue_raise_knees_higher'),
+
+  /// Leg and knee raises: turned back up before the legs were down again.
+  lowerLegsFully('msg_cue_lower_legs_fully'),
+
+  /// Leg raise: knees bending, which shortens the lever and the work.
+  legsStraight('msg_cue_legs_straight'),
+
+  /// Sit-up: the torso came up, but not far enough to count.
+  sitUpHigher('msg_cue_sit_up_higher'),
+
+  /// Sit-up: started the next rep without lying back down.
+  lieBackFully('msg_cue_lie_back_fully'),
+
+  /// Sit-up: feet leaving the floor, the legs helping the trunk up.
+  feetDown('msg_cue_feet_down');
 
   const FeedbackCue(this.stringKey);
 

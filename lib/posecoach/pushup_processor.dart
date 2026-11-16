@@ -3,6 +3,7 @@ import 'package:google_mlkit_pose_detection/google_mlkit_pose_detection.dart';
 import 'exercise_processor.dart';
 import 'feedback_cue.dart';
 import 'pose_geometry.dart';
+import 'setup_guide.dart';
 
 /// Push-ups, counted from the elbow.
 ///
@@ -43,6 +44,12 @@ class PushUpProcessor extends ExerciseProcessor {
   /// Chest low, elbow well past a right angle - full marks.
   @override
   double get milestone2Angle => 95;
+
+  @override
+  String get setupHintKey => 'msg_ai_pushup_setup';
+
+  @override
+  SetupGuide? get setupGuide => pushUpSetupGuide;
 
   /// How far the hip may stray from the shoulder-ankle line before it is worth
   /// mentioning, as a fraction of body length. Small enough to catch a real
