@@ -3,11 +3,12 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-import '../core/perf.dart';
+import '../core/api_client.dart';
 import '../core/api_config.dart';
 import '../core/api_exception.dart';
 import '../models/progress_models.dart';
 import 'auth_service.dart';
+import 'home_service.dart';
 import 'exercise_service.dart';
 
 /// Phase 4 reads: progress figures, personal records and achievements.
@@ -20,7 +21,7 @@ class ProgressService {
 
   static final ProgressService instance = ProgressService._();
 
-  final http.Client _client = MetricsClient();
+  final http.Client _client = apiClient;
 
   Future<http.Response> _send(
     Future<http.Response> Function(String token) request,
@@ -110,6 +111,16 @@ class ProgressService {
 
   /// GET /progress/activity - completed sets per day, oldest first.
   Future<List<ActivityDay>> recentActivity({int days = 7}) async {
+    if (days <= HomeService.activityDays) {
+      final (hit, primed) = await HomeService.instance.take('activity');
+      if (hit && primed is List && primed.length >= days) {
+        // Oldest first, so the last [days] entries are the window asked for.
+        return primed
+            .sublist(primed.length - days)
+            .map((e) => ActivityDay.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+    }
     final response = await _send((token) => _client.get(
           ApiConfig.path('/progress/activity')
               .replace(queryParameters: {'days': '$days'}),

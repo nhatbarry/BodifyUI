@@ -3,11 +3,12 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-import '../core/perf.dart';
+import '../core/api_client.dart';
 import '../core/api_config.dart';
 import '../core/api_exception.dart';
 import '../models/body_metric.dart';
 import 'auth_service.dart';
+import 'home_service.dart';
 
 /// Reads and writes the signed-in user's body measurements.
 ///
@@ -18,7 +19,7 @@ class BodyMetricService {
 
   static final BodyMetricService instance = BodyMetricService._();
 
-  final http.Client _client = MetricsClient();
+  final http.Client _client = apiClient;
 
   Future<http.Response> _send(
     Future<http.Response> Function(String token) request,
@@ -66,6 +67,10 @@ class BodyMetricService {
 
   /// GET /body-metrics/latest - null when nothing has been recorded yet.
   Future<BodyMetric?> latest() async {
+    final (hit, primed) = await HomeService.instance.take('latest_metric');
+    if (hit) {
+      return primed is Map<String, dynamic> ? BodyMetric.fromJson(primed) : null;
+    }
     final response = await _send((token) => _client.get(
           ApiConfig.path('/body-metrics/latest'),
           headers: {'Authorization': 'Bearer $token'},

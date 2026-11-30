@@ -4,11 +4,12 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
-import '../core/perf.dart';
+import '../core/api_client.dart';
 import '../core/api_config.dart';
 import '../core/api_exception.dart';
 import '../models/profile.dart';
 import 'auth_service.dart';
+import 'home_service.dart';
 
 /// Reads and updates the signed-in user's profile.
 class ProfileService {
@@ -16,7 +17,7 @@ class ProfileService {
 
   static final ProfileService instance = ProfileService._();
 
-  final http.Client _client = MetricsClient();
+  final http.Client _client = apiClient;
 
   Future<http.Response> _send(
     Future<http.Response> Function(String token) request,
@@ -67,6 +68,8 @@ class ProfileService {
 
   /// GET /profile
   Future<Profile> get() async {
+    final (hit, primed) = await HomeService.instance.take('profile');
+    if (hit && primed is Map<String, dynamic>) return Profile.fromJson(primed);
     final response = await _send((token) => _client.get(
           ApiConfig.path('/profile'),
           headers: {'Authorization': 'Bearer $token'},

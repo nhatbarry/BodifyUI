@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-import '../core/perf.dart';
+import '../core/api_client.dart';
 import '../core/api_config.dart';
 import '../core/api_exception.dart';
 import '../models/chat_models.dart';
@@ -24,6 +24,15 @@ abstract class AiCoachService {
   /// says which one it was, so opening the screen and typing is one round
   /// trip rather than two.
   Future<ChatExchange> send({int? sessionId, required String message});
+
+  /// [send], with the answer handed to [onText] as it is written (the whole
+  /// text so far each time; empty again when what came was a preamble to a
+  /// tool call). Resolves with the stored exchange, which replaces it.
+  Future<ChatExchange> sendStreaming({
+    int? sessionId,
+    required String message,
+    required void Function(String text) onText,
+  });
 
   /// Past conversations, most recently used first.
   Future<List<ChatSession>> sessions();
@@ -80,7 +89,7 @@ class ChatExchange {
 /// server reads it from the database, which is what stops a client putting
 /// words in the coach's mouth.
 class ApiAiCoachService implements AiCoachService {
-  final http.Client _client = MetricsClient();
+  final http.Client _client = apiClient;
 
   /// Same retry-once-on-401 shape as the other services. Longer timeout than
   /// theirs: a model takes seconds to answer, where a database query does not
@@ -157,6 +166,98 @@ class ApiAiCoachService implements AiCoachService {
           ));
 
     return ChatExchange.fromJson(_decode(response) as Map<String, dynamic>);
+  }
+
+  @override
+  Future<ChatExchange> sendStreaming({
+    int? sessionId,
+    required String message,
+    required void Function(String text) onText,
+  }) async {
+    Future<http.StreamedResponse> open(String token) {
+      final request = http.Request(
+        'POST',
+        ApiConfig.path(sessionId == null
+            ? '/ai-coach/sessions/stream'
+            : '/ai-coach/sessions/$sessionId/messages/stream'),
+      )
+        ..headers.addAll(_authJson(token))
+        ..body = jsonEncode({'content': message});
+      return _client.send(request).timeout(const Duration(seconds: 30));
+    }
+
+    var token = await AuthService.instance.validAccessToken();
+    if (token == null) {
+      throw const ApiException('Not signed in', statusCode: 401);
+    }
+    http.StreamedResponse response;
+    try {
+      response = await open(token);
+      if (response.statusCode == 401) {
+        await response.stream.drain<void>();
+        token = (await AuthService.instance.refreshSession())?.accessToken;
+        if (token == null) {
+          throw const ApiException('Session expired', statusCode: 401);
+        }
+        response = await open(token);
+      }
+    } on ApiException {
+      rethrow;
+    } on TimeoutException {
+      throw const ApiException('The coach took too long to answer.');
+    } catch (_) {
+      throw const ApiException('Cannot reach the server.');
+    }
+
+    // A backend without the streaming routes: ask the plain way.
+    if (response.statusCode == 404 || response.statusCode == 405) {
+      await response.stream.drain<void>();
+      return send(sessionId: sessionId, message: message);
+    }
+    if (response.statusCode != 200) {
+      _decode(await http.Response.fromStream(response));
+      throw ApiException('Request failed (${response.statusCode})',
+          statusCode: response.statusCode);
+    }
+
+    var text = '';
+    var event = '';
+    try {
+      await for (final line in response.stream
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .timeout(const Duration(seconds: 90))) {
+        if (line.startsWith('event:')) {
+          event = line.substring(6).trim();
+          continue;
+        }
+        if (!line.startsWith('data:')) continue;
+        final data = jsonDecode(line.substring(5));
+        switch (event) {
+          case 'delta':
+            text += (data as Map<String, dynamic>)['text'] as String? ?? '';
+            onText(text);
+          case 'reset':
+            text = '';
+            onText(text);
+          case 'done':
+            return ChatExchange.fromJson(data as Map<String, dynamic>);
+          case 'error':
+            final error = data as Map<String, dynamic>;
+            throw ApiException(
+              parseErrorMessage(error, fallback: 'The coach failed.'),
+              statusCode: error['status'] as int?,
+            );
+        }
+      }
+    } on ApiException {
+      rethrow;
+    } on TimeoutException {
+      throw const ApiException('The coach took too long to answer.');
+    } catch (_) {
+      throw const ApiException('Cannot reach the server.');
+    }
+    throw const ApiException('The coach stopped before answering.');
   }
 
   @override

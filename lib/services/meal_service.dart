@@ -4,9 +4,10 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
-import '../core/perf.dart';
+import '../core/api_client.dart';
 import '../core/api_config.dart';
 import '../core/api_exception.dart';
+import '../core/http_cache.dart';
 import '../models/meal_models.dart';
 import 'auth_service.dart';
 
@@ -19,7 +20,7 @@ class MealService {
 
   static final MealService instance = MealService._();
 
-  final http.Client _client = MetricsClient();
+  final http.Client _client = apiClient;
 
   Future<http.Response> _send(
     Future<http.Response> Function(String token) request, {
@@ -100,7 +101,8 @@ class MealService {
 
   /// GET /foods/{id} - one food, with what it was made of.
   Future<FoodDetail> foodDetail(int foodId) async {
-    final response = await _send((token) => _client.get(
+    final response = await _send((token) => HttpDiskCache.instance.get(
+          _client,
           ApiConfig.path('/foods/$foodId'),
           headers: {'Authorization': 'Bearer $token'},
         ));

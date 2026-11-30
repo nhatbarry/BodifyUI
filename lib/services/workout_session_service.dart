@@ -3,13 +3,14 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-import '../core/perf.dart';
+import '../core/api_client.dart';
 import '../core/api_config.dart';
 import '../core/api_exception.dart';
 import '../core/app_locale.dart';
 import '../models/workout_plan_models.dart' show apiDate;
 import '../models/workout_session_models.dart';
 import 'auth_service.dart';
+import 'home_service.dart';
 
 /// The recorded-workout API.
 ///
@@ -20,7 +21,7 @@ class WorkoutSessionService {
 
   static final WorkoutSessionService instance = WorkoutSessionService._();
 
-  final http.Client _client = MetricsClient();
+  final http.Client _client = apiClient;
 
   static String get _language => LocaleController.instance.apiLanguage;
 
@@ -125,6 +126,16 @@ class WorkoutSessionService {
   /// Only completed sessions: one abandoned halfway is not a workout, and
   /// counting it would understate every average on the screen.
   Future<WorkoutHistory> history({DateTime? from, DateTime? to}) async {
+    final home = HomeService.instance;
+    if (from != null &&
+        to != null &&
+        home.historyFrom == DateTime(from.year, from.month, from.day) &&
+        home.historyTo == DateTime(to.year, to.month, to.day)) {
+      final (hit, primed) = await home.take('history');
+      if (hit && primed is Map<String, dynamic>) {
+        return WorkoutHistory.fromJson(primed);
+      }
+    }
     final response = await _send((token) => _client.get(
           ApiConfig.path('/workout-history').replace(queryParameters: {
             if (from != null) 'from': apiDate(from),

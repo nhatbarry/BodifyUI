@@ -37,6 +37,15 @@ class _ExerciseDetailViewState extends State<ExerciseDetailView> {
       _isLoading = true;
       _error = null;
     });
+    // The last copy, drawn while the server is asked.
+    final stored = await ExerciseService.instance.peekExercise(widget.exerciseId);
+    if (stored != null && mounted && _isLoading) {
+      setState(() {
+        _exercise = stored;
+        _isLoading = false;
+      });
+      t.done();
+    }
     try {
       final detail = await ExerciseService.instance.getExercise(widget.exerciseId);
       if (!mounted) return;

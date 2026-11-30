@@ -84,6 +84,11 @@ class ExerciseThumbnail extends StatelessWidget {
                 cacheKey: cacheKey,
                 cacheManager: MediaCache.instance,
                 fit: BoxFit.cover,
+                // A 46 pt row decoded from an 800-1200 px original holds tens
+                // of times the pixels it shows. By height, because catalog
+                // pictures are landscape and `cover` fills the height.
+                memCacheHeight:
+                    (size * MediaQuery.devicePixelRatioOf(context)).round(),
                 // No fade on a cache hit: the file is already there, and an
                 // animation would make an instant load look slow.
                 fadeInDuration: const Duration(milliseconds: 150),

@@ -55,6 +55,9 @@ dependencies:
 
   # Bodify backend integration
   http: ^1.1.0
+  # Catalog JSON kept on disk with its ETag (core/http_cache.dart).
+  path_provider: ^2.1.0
+  crypto: ^3.0.3
   shared_preferences: ^2.2.2
   cached_network_image: ^4.0.0
   flutter_cache_manager: ^3.4.2

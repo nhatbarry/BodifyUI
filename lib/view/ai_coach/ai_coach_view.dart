@@ -44,6 +44,9 @@ class _AiCoachViewState extends State<AiCoachView> {
   int? _sessionId;
   bool _sending = false;
 
+  /// The answer so far while it streams in; empty otherwise.
+  String _streamText = '';
+
   @override
   void initState() {
     super.initState();
@@ -84,9 +87,16 @@ class _AiCoachViewState extends State<AiCoachView> {
     try {
       // The history is not sent: the server reads it from the database, which
       // is what stops a client putting words in the coach's mouth.
-      final exchange = await AiCoachService.instance.send(
+      final exchange = await AiCoachService.instance.sendStreaming(
         sessionId: _sessionId,
         message: text,
+        // Drawn as it is written; replaced by the stored answer below.
+        onText: (partial) {
+          if (!mounted) return;
+          final first = _streamText.isEmpty && partial.isNotEmpty;
+          setState(() => _streamText = partial);
+          if (first || partial.length % 120 < 20) _scrollToEnd();
+        },
       );
       if (!mounted) return;
       setState(() {
@@ -115,7 +125,10 @@ class _AiCoachViewState extends State<AiCoachView> {
       });
     } finally {
       if (mounted) {
-        setState(() => _sending = false);
+        setState(() {
+          _sending = false;
+          _streamText = '';
+        });
         _scrollToEnd();
       }
     }
@@ -335,7 +348,16 @@ class _AiCoachViewState extends State<AiCoachView> {
       itemCount: _messages.length + (_sending ? 1 : 0),
       itemBuilder: (context, index) {
         if (index == _messages.length) {
-          return _TypingIndicator(colors: colors);
+          if (_streamText.isEmpty) return _TypingIndicator(colors: colors);
+          return _MessageBubble(
+            message: ChatMessage(
+              content: _streamText,
+              isUser: false,
+              sentAt: DateTime.now(),
+            ),
+            colors: colors,
+            onReplaced: (_) {},
+          );
         }
         return _MessageBubble(
           message: _messages[index],

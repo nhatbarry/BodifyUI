@@ -26,6 +26,10 @@ Future<void> main() async {
   runApp(const MyApp());
 }
 
+/// Lets code outside the widget tree (a session found dead after the app
+/// opened on it) move the user to the sign-in screens.
+final GlobalKey<NavigatorState> rootNavigator = GlobalKey<NavigatorState>();
+
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
@@ -40,6 +44,7 @@ class MyApp extends StatelessWidget {
       builder: (context, _) {
         return MaterialApp(
           title: 'Bodify',
+          navigatorKey: rootNavigator,
           debugShowCheckedModeBanner: false,
           locale: LocaleController.instance.locale,
           // Without these the framework's own copy - the date picker's
@@ -82,7 +87,13 @@ class _AuthGateState extends State<AuthGate> {
 
   Future<bool> _restore() async {
     try {
-      final user = await AuthService.instance.restoreSession();
+      AuthService.instance.onSessionLost = () {
+        rootNavigator.currentState?.pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const StartedView()),
+          (route) => false,
+        );
+      };
+      final user = await AuthService.instance.restoreSessionFast();
       return user != null;
     } catch (_) {
       // Offline or backend down: fall back to onboarding rather than hanging

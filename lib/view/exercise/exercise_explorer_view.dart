@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../common/app_colors.dart';
 import '../../common_widget/ai_badge.dart';
 import '../../common_widget/exercise_thumbnail.dart';
+import '../../core/media_cache.dart';
 import '../../core/app_strings.dart';
 import '../../core/perf.dart';
 import '../../services/workout_plan_service.dart';
@@ -262,21 +263,37 @@ class _ExerciseExplorerViewState extends State<ExerciseExplorerView> {
   Future<void> _load({bool reset = false}) async {
     final t = Perf.instance.timer('screen_exercise_list');
     if (reset) {
+      _next = null;
+      final generation = ++_generation;
       setState(() {
         _isLoading = true;
         _error = null;
         _page = 1;
       });
-    }
-
-    try {
-      final result = await ExerciseService.instance.listExercises(
-        page: _page,
+      // The last copy of this exact page, drawn while the server is asked.
+      final stored = await ExerciseService.instance.peekExercises(
         search: _searchController.text,
         muscleGroup: _muscleGroupId?.toString(),
         experienceLevel: _experienceLevel,
       );
-      if (!mounted) return;
+      if (stored != null && mounted && generation == _generation && _isLoading) {
+        setState(() {
+          _items
+            ..clear()
+            ..addAll(stored.items);
+          _total = stored.total;
+          _isLoading = false;
+        });
+        t.done();
+      }
+    }
+
+    final generation = _generation;
+    try {
+      final pending = _next;
+      _next = null;
+      final result = await (pending ?? _fetch(_page));
+      if (!mounted || generation != _generation) return;
       setState(() {
         if (reset) _items.clear();
         _items.addAll(result.items);
@@ -284,6 +301,7 @@ class _ExerciseExplorerViewState extends State<ExerciseExplorerView> {
         _isLoading = false;
       });
       t.done();
+      _prefetch(_page + 1, generation);
     } on ApiException catch (e) {
       t.cancel();
       if (!mounted) return;
@@ -292,6 +310,42 @@ class _ExerciseExplorerViewState extends State<ExerciseExplorerView> {
         _isLoading = false;
       });
     }
+  }
+
+  /// Bumped by every reset, so an answer for an old search is dropped.
+  int _generation = 0;
+
+  /// The page after the last one shown, requested before the user scrolls to
+  /// it, with its pictures already on their way to the disk cache.
+  Future<PagedResult<ExerciseListItem>>? _next;
+
+  Future<PagedResult<ExerciseListItem>> _fetch(int page) =>
+      ExerciseService.instance.listExercises(
+        page: page,
+        search: _searchController.text,
+        muscleGroup: _muscleGroupId?.toString(),
+        experienceLevel: _experienceLevel,
+      );
+
+  void _prefetch(int page, int generation) {
+    if (_items.length >= _total) return;
+    final next = _fetch(page);
+    _next = next;
+    next.then((result) {
+      if (!mounted || generation != _generation) return;
+      for (final item in result.items) {
+        final url = item.listImageUrl;
+        // To disk only: the row decodes it at its own size when it shows.
+        if (url != null) {
+          MediaCache.instance
+              .getSingleFile(url, key: item.listImageCacheKey)
+              .then((_) {}, onError: (_) {});
+        }
+      }
+    }).catchError((_) {
+      // The real request will try again and report it.
+      if (identical(_next, next)) _next = null;
+    });
   }
 
   Future<void> _loadMore() async {

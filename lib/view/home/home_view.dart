@@ -11,6 +11,8 @@ import '../../core/app_strings.dart';
 import '../../models/body_metric.dart';
 import '../../models/health_models.dart';
 import '../../models/profile.dart';
+import '../../common_widget/latest_workout_section.dart' show HistoryRange;
+import '../../services/home_service.dart';
 import '../../services/body_metric_service.dart';
 import '../../services/health_sync_service.dart';
 import '../../services/profile_service.dart';
@@ -44,9 +46,20 @@ class HomeViewState extends State<HomeView> {
   /// no path back through here to say so - see RefreshFlags.homeProfile.
   void refreshProfile() => _loadProfile();
 
+  /// One `/home` request for the profile, weigh-in, activity grid and the
+  /// week's workouts; each loader below then finds its part already there.
+  void _primeHome() {
+    final today = DateTime.now();
+    HomeService.instance.prime(
+      historyFrom: today.subtract(Duration(days: HistoryRange.week.days - 1)),
+      historyTo: today,
+    );
+  }
+
   @override
   void initState() {
     super.initState();
+    _primeHome();
     _loadLatestMetric();
     _loadProfile();
     _loadHealth();
@@ -178,6 +191,7 @@ class HomeViewState extends State<HomeView> {
   }
 
   Future<void> _refreshHome() async {
+    _primeHome();
     await Future.wait([
       _loadProfile(),
       _loadLatestMetric(),

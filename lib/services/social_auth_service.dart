@@ -5,7 +5,7 @@ import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 
-import '../core/perf.dart';
+import '../core/api_client.dart';
 import '../core/api_config.dart';
 import '../core/api_exception.dart';
 import '../core/app_strings.dart';
@@ -38,7 +38,7 @@ class SocialAuthService {
   /// in the Supabase dashboard, and the intent filter in AndroidManifest.xml.
   static const String _callbackScheme = 'bodify';
 
-  final http.Client _client = MetricsClient();
+  final http.Client _client = apiClient;
 
   SocialAuthConfig? _config;
   bool _googleInitialised = false;

@@ -3,8 +3,9 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
-import '../core/perf.dart';
+import '../core/api_client.dart';
 import '../core/api_config.dart';
 import '../core/api_exception.dart';
 import '../models/auth_models.dart';
@@ -20,7 +21,7 @@ class AuthService {
   static final AuthService instance = AuthService._();
 
   final TokenStorage _storage = const TokenStorage();
-  final http.Client _client = MetricsClient();
+  final http.Client _client = apiClient;
 
   /// Who is signed in right now; null when signed out. Widgets can listen.
   final ValueNotifier<CurrentUser?> currentUser =
@@ -159,7 +160,16 @@ class AuthService {
   }
 
   /// POST /auth/refresh - swaps the refresh token for a fresh session.
-  Future<AuthSession?> refreshSession() async {
+  ///
+  /// Shared by concurrent callers: Home's requests can all find the token
+  /// expiring at once, and Supabase rotates refresh tokens, so two refreshes
+  /// with the same one would have the second refused - and sign the user out.
+  Future<AuthSession?> refreshSession() =>
+      _refreshing ??= _refresh().whenComplete(() => _refreshing = null);
+
+  Future<AuthSession?>? _refreshing;
+
+  Future<AuthSession?> _refresh() async {
     final refreshToken = await _storage.readRefreshToken();
     if (refreshToken == null) return null;
 
@@ -179,10 +189,55 @@ class AuthService {
     }
   }
 
-  /// GET /auth/me
+  /// GET /auth/me. The answer is also kept on disk, so the next launch can
+  /// open the app on it without waiting for the network.
   Future<CurrentUser> _fetchMe(String accessToken) async {
     final json = await _get('/auth/me', bearerToken: accessToken);
-    return CurrentUser.fromJson(json);
+    final user = CurrentUser.fromJson(json);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_meKey, jsonEncode(json));
+    return user;
+  }
+
+  static const _meKey = 'bodify.me';
+
+  /// Called when a session restored from disk turns out to be dead, after the
+  /// app has already opened on it. `main` sends the user to sign in.
+  VoidCallback? onSessionLost;
+
+  /// Like [restoreSession], but opens the app at once on the user remembered
+  /// from the last launch and checks the session behind it.
+  ///
+  /// A cold start used to sit on a spinner for a whole `/auth/me` round trip
+  /// (measured: 2.5 s on the first launch of the day) before drawing
+  /// anything. The token's signature was already good enough to try; if the
+  /// server disagrees, [onSessionLost] takes the user to sign in, exactly
+  /// where the slow path would have sent them.
+  Future<CurrentUser?> restoreSessionFast() async {
+    final token = await _storage.readAccessToken();
+    if (token == null) return null;
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_meKey);
+    CurrentUser? cached;
+    if (raw != null) {
+      try {
+        cached = CurrentUser.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      } catch (_) {
+        cached = null;
+      }
+    }
+    if (cached == null) return restoreSession();
+
+    currentUser.value = cached;
+    unawaited(() async {
+      try {
+        final user = await restoreSession();
+        if (user == null) onSessionLost?.call();
+      } catch (_) {
+        // Offline: stay on the remembered user, as the slow path does.
+      }
+    }());
+    return cached;
   }
 
   /// Restores a stored session on app start, refreshing it once if expired.
@@ -251,6 +306,7 @@ class AuthService {
     }
 
     await _storage.clear();
+    (await SharedPreferences.getInstance()).remove(_meKey);
     currentUser.value = null;
   }
 
@@ -328,5 +384,39 @@ class AuthService {
   }
 
   /// Access token for calling other protected endpoints, refreshed if needed.
-  Future<String?> validAccessToken() async => _storage.readAccessToken();
+  ///
+  /// Refreshed *before* it expires, not after a 401: waiting for the refusal
+  /// costs the failed request, the refresh and the request again.
+  Future<String?> validAccessToken() async {
+    final token = await _storage.readAccessToken();
+    if (token == null) return null;
+    final exp = _expiryOf(token);
+    if (exp == null ||
+        exp.difference(DateTime.now()) > const Duration(seconds: 60)) {
+      return token;
+    }
+    try {
+      final session = await refreshSession();
+      return session?.accessToken;
+    } on ApiException {
+      // Offline: let the request try with what we have.
+      return token;
+    }
+  }
+
+  static DateTime? _expiryOf(String jwt) {
+    final parts = jwt.split('.');
+    if (parts.length != 3) return null;
+    try {
+      final payload = jsonDecode(
+              utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))))
+          as Map<String, dynamic>;
+      final exp = payload['exp'];
+      return exp is num
+          ? DateTime.fromMillisecondsSinceEpoch(exp.toInt() * 1000)
+          : null;
+    } catch (_) {
+      return null;
+    }
+  }
 }
