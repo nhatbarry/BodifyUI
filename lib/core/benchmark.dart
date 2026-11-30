@@ -9,6 +9,7 @@ import '../services/meal_service.dart';
 import '../services/progress_service.dart';
 import '../services/workout_plan_service.dart';
 import 'api_config.dart';
+import 'http_cache.dart';
 import 'media_cache.dart';
 import 'perf.dart';
 
@@ -112,7 +113,10 @@ class Benchmark {
     bool coldCache = false,
     void Function(String step, int round)? onProgress,
   }) async {
-    if (coldCache) await MediaCache.clear();
+    if (coldCache) {
+      await MediaCache.clear();
+      await HttpDiskCache.instance.clear();
+    }
 
     final steps = <String, BenchStep>{};
     final before = await DeviceStats.read();

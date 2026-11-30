@@ -7,6 +7,7 @@ import '../../common/app_colors.dart';
 import '../../core/api_config.dart';
 import '../../core/app_strings.dart';
 import '../../core/benchmark.dart';
+import '../../core/http_cache.dart';
 import '../../core/media_cache.dart';
 import '../../core/perf.dart';
 
@@ -125,6 +126,7 @@ class _PerformanceViewState extends State<PerformanceView> {
 
   Future<void> _clearCache() async {
     await MediaCache.clear();
+    await HttpDiskCache.instance.clear();
     PaintingBinding.instance.imageCache
       ..clear()
       ..clearLiveImages();
