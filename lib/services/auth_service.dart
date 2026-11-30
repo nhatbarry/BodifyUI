@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../core/perf.dart';
 import '../core/api_config.dart';
 import '../core/api_exception.dart';
 import '../models/auth_models.dart';
@@ -19,7 +20,7 @@ class AuthService {
   static final AuthService instance = AuthService._();
 
   final TokenStorage _storage = const TokenStorage();
-  final http.Client _client = http.Client();
+  final http.Client _client = MetricsClient();
 
   /// Who is signed in right now; null when signed out. Widgets can listen.
   final ValueNotifier<CurrentUser?> currentUser =

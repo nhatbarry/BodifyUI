@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import '../core/perf.dart';
 import '../core/api_config.dart';
 import '../core/api_exception.dart';
 import '../models/meal_models.dart';
@@ -18,7 +19,7 @@ class MealService {
 
   static final MealService instance = MealService._();
 
-  final http.Client _client = http.Client();
+  final http.Client _client = MetricsClient();
 
   Future<http.Response> _send(
     Future<http.Response> Function(String token) request, {
@@ -310,7 +311,7 @@ class MealService {
         final request = http.MultipartRequest('POST', ApiConfig.path(path))
           ..headers['Authorization'] = 'Bearer $token'
           ..files.add(await http.MultipartFile.fromPath('file', image.path));
-        return http.Response.fromStream(await request.send());
+        return http.Response.fromStream(await _client.send(request));
       }, timeout: _photoTimeout);
 
   /// POST /meals/{id}/photo - attach a photo, replacing any the meal had.

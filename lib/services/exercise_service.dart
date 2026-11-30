@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../core/perf.dart';
 import '../core/api_config.dart';
 import '../core/api_exception.dart';
 import '../core/app_locale.dart';
@@ -16,7 +17,7 @@ class ExerciseService {
 
   static final ExerciseService instance = ExerciseService._();
 
-  final http.Client _client = http.Client();
+  final http.Client _client = MetricsClient();
 
   /// Workout content follows the UI language: pick English and the API returns
   /// the English translations, pick Vietnamese and it returns the Vietnamese

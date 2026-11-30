@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import '../core/perf.dart';
 import '../core/api_config.dart';
 import '../core/api_exception.dart';
 import '../models/profile.dart';
@@ -15,7 +16,7 @@ class ProfileService {
 
   static final ProfileService instance = ProfileService._();
 
-  final http.Client _client = http.Client();
+  final http.Client _client = MetricsClient();
 
   Future<http.Response> _send(
     Future<http.Response> Function(String token) request,
@@ -133,7 +134,7 @@ class ProfileService {
         ..headers['Authorization'] = 'Bearer $bearer'
         ..files.add(await http.MultipartFile.fromPath('file', image.path));
       // A photo over a slow link needs longer than the 20s the JSON calls use.
-      final streamed = await request.send().timeout(const Duration(seconds: 60));
+      final streamed = await _client.send(request).timeout(const Duration(seconds: 60));
       return http.Response.fromStream(streamed);
     }
 

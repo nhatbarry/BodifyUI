@@ -48,6 +48,12 @@ class ExerciseThumbnail extends StatelessWidget {
     this.placeholderIcon = Icons.fitness_center,
   });
 
+  /// The image a list row loads, without the widget: what the performance
+  /// benchmark times, so it measures exactly the path the lists take.
+  static ImageProvider provider(String url, String cacheKey) =>
+      CachedNetworkImageProvider(url,
+          cacheKey: cacheKey, cacheManager: MediaCache.instance);
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;

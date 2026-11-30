@@ -6,6 +6,7 @@ import '../../common/app_colors.dart';
 import '../../common_widget/ai_badge.dart';
 import '../../common_widget/exercise_thumbnail.dart';
 import '../../core/app_strings.dart';
+import '../../core/perf.dart';
 import '../../services/workout_plan_service.dart';
 import '../../models/workout_plan_models.dart';
 import '../../core/api_exception.dart';
@@ -259,6 +260,7 @@ class _ExerciseExplorerViewState extends State<ExerciseExplorerView> {
   }
 
   Future<void> _load({bool reset = false}) async {
+    final t = Perf.instance.timer('screen_exercise_list');
     if (reset) {
       setState(() {
         _isLoading = true;
@@ -281,7 +283,9 @@ class _ExerciseExplorerViewState extends State<ExerciseExplorerView> {
         _total = result.total;
         _isLoading = false;
       });
+      t.done();
     } on ApiException catch (e) {
+      t.cancel();
       if (!mounted) return;
       setState(() {
         _error = e.message;

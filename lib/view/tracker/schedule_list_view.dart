@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../common/app_colors.dart';
 import '../../core/api_exception.dart';
+import '../../core/perf.dart';
 import '../../core/app_strings.dart';
 import '../../core/refresh_flags.dart';
 import '../../models/workout_plan_models.dart';
@@ -57,6 +58,7 @@ class _ScheduleListViewState extends State<ScheduleListView> {
 
   /// [silent] refreshes without a spinner and keeps what is drawn on failure.
   Future<void> _load({bool silent = false}) async {
+    final t = silent ? null : Perf.instance.timer('screen_plan_list');
     if (!silent) {
       setState(() {
         _isLoading = true;
@@ -66,12 +68,17 @@ class _ScheduleListViewState extends State<ScheduleListView> {
     try {
       final plans = await WorkoutPlanService.instance.listPlans();
       _cached = plans;
-      if (!mounted || _inFlight > 0) return;
+      if (!mounted || _inFlight > 0) {
+        t?.cancel();
+        return;
+      }
       setState(() {
         _plans = plans;
         _isLoading = false;
       });
+      t?.done();
     } on ApiException catch (e) {
+      t?.cancel();
       if (!mounted || silent) return;
       setState(() {
         _error = e.message;
@@ -87,7 +94,9 @@ class _ScheduleListViewState extends State<ScheduleListView> {
     Future<void> Function() write,
   ) async {
     final before = _plans;
+    final t = Perf.instance.timer('action_plan_write');
     setState(() => _plans = next);
+    t.done();
     _cached = next;
     _inFlight++;
     try {

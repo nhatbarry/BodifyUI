@@ -4,6 +4,7 @@ import '../../common/app_colors.dart';
 import '../../common_widget/exercise_thumbnail.dart';
 import '../../common_widget/set_input_fields.dart';
 import '../../core/api_exception.dart';
+import '../../core/perf.dart';
 import '../../core/app_strings.dart';
 import '../../models/workout_plan_models.dart';
 import '../../models/workout_session_models.dart';
@@ -91,6 +92,7 @@ class _ScheduleCalendarViewState extends State<ScheduleCalendarView> {
   }
 
   Future<void> _loadDay() async {
+    final t = Perf.instance.timer('screen_workout_day');
     setState(() => _loadingDay = true);
     try {
       // Both at once: the plan and the record of it are independent reads, and
@@ -106,7 +108,9 @@ class _ScheduleCalendarViewState extends State<ScheduleCalendarView> {
         _selectedSession = results[1] as WorkoutSession?;
         _loadingDay = false;
       });
+      t.done();
     } on ApiException catch (e) {
+      t.cancel();
       if (!mounted) return;
       setState(() => _loadingDay = false);
       _showError(e);

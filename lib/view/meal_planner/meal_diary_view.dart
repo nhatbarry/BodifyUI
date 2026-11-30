@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../common/app_colors.dart';
 import '../../core/api_exception.dart';
+import '../../core/perf.dart';
 import '../../core/app_strings.dart';
 import '../../models/meal_models.dart';
 import '../../services/meal_service.dart';
@@ -59,6 +60,7 @@ class MealDiaryViewState extends State<MealDiaryView> {
   /// replacing it by an error - the reconcile after a write, not a first load.
   Future<void> _load({bool silent = false}) async {
     final date = _dateOnly(_date);
+    final t = silent ? null : Perf.instance.timer('screen_meal_day');
     if (!silent) {
       final cached = _cache[date];
       setState(() {
@@ -66,16 +68,23 @@ class MealDiaryViewState extends State<MealDiaryView> {
         _diary = cached;
         _loading = cached == null;
       });
+      // A remembered copy is on screen already: that is when the user sees it.
+      if (cached != null) t!.done();
     }
     try {
       final diary = await MealService.instance.day(date);
       _cache[date] = diary;
-      if (!mounted || _dateOnly(_date) != date || _inFlight > 0) return;
+      if (!mounted || _dateOnly(_date) != date || _inFlight > 0) {
+        t?.cancel();
+        return;
+      }
       setState(() {
         _diary = diary;
         _loading = false;
       });
+      t?.done();
     } on ApiException catch (e) {
+      t?.cancel();
       if (!mounted || _dateOnly(_date) != date || silent) return;
       setState(() {
         _error = e.message;
@@ -96,7 +105,10 @@ class MealDiaryViewState extends State<MealDiaryView> {
   }) async {
     final before = _diary;
     final date = _dateOnly(_date);
+    // Tap to the frame showing the change.
+    final t = Perf.instance.timer('action_meal_write');
     setState(() => _diary = next);
+    t.done();
     _cache[date] = next;
     _inFlight++;
     try {

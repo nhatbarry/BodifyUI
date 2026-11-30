@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../core/perf.dart';
 import '../core/api_config.dart';
 import '../core/api_exception.dart';
 import '../models/chat_models.dart';
@@ -79,7 +80,7 @@ class ChatExchange {
 /// server reads it from the database, which is what stops a client putting
 /// words in the coach's mouth.
 class ApiAiCoachService implements AiCoachService {
-  final http.Client _client = http.Client();
+  final http.Client _client = MetricsClient();
 
   /// Same retry-once-on-401 shape as the other services. Longer timeout than
   /// theirs: a model takes seconds to answer, where a database query does not

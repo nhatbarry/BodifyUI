@@ -5,6 +5,7 @@ import '../../common/app_colors.dart';
 import '../../common_widget/ai_badge.dart';
 import '../../common_widget/exercise_video.dart';
 import '../../core/media_cache.dart';
+import '../../core/perf.dart';
 import '../../core/app_strings.dart';
 import '../../core/api_exception.dart';
 import '../../models/exercise_models.dart';
@@ -31,6 +32,7 @@ class _ExerciseDetailViewState extends State<ExerciseDetailView> {
   }
 
   Future<void> _load() async {
+    final t = Perf.instance.timer('screen_exercise_detail');
     setState(() {
       _isLoading = true;
       _error = null;
@@ -42,7 +44,9 @@ class _ExerciseDetailViewState extends State<ExerciseDetailView> {
         _exercise = detail;
         _isLoading = false;
       });
+      t.done();
     } on ApiException catch (e) {
+      t.cancel();
       if (!mounted) return;
       setState(() {
         _error = e.message;

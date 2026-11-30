@@ -10,6 +10,7 @@ import '../../services/auth_service.dart';
 import '../on_boarding/started_view.dart';
 import 'account_security_view.dart';
 import 'achievements_view.dart';
+import 'performance_view.dart';
 import 'personal_data_view.dart';
 import 'progress_view.dart';
 
@@ -83,6 +84,11 @@ class _SettingsViewState extends State<SettingsView> {
           "image": "assets/img/p_setting.png",
           "name": "__appearance__",
           "tag": "appearance"
+        },
+        {
+          "image": "assets/img/p_activity.png",
+          "name": tr('label_perf_settings_row'),
+          "tag": "performance"
         },
         {
           "image": "assets/img/p_setting.png",
@@ -392,6 +398,10 @@ class _SettingsViewState extends State<SettingsView> {
                       case "appearance":
                         title = "${tr('label_appearance')} · $_themeLabel";
                         onPressed = _pickTheme;
+                        break;
+                      case "performance":
+                        title = tr('label_perf_settings_row');
+                        onPressed = () => _open(const PerformanceView());
                         break;
                       case "logout":
                         title = tr('btn_logout');

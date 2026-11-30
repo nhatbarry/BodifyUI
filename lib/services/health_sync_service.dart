@@ -7,6 +7,7 @@ import 'package:health/health.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/perf.dart';
 import '../core/api_config.dart';
 import '../core/api_exception.dart';
 import '../models/health_models.dart';
@@ -36,7 +37,7 @@ class HealthSyncService {
   static const _lastSyncKey = 'health_last_sync_day';
 
   final Health _health = Health();
-  final http.Client _client = http.Client();
+  final http.Client _client = MetricsClient();
   bool _configured = false;
 
   Future<void> _configure() async {

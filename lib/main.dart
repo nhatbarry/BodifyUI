@@ -9,10 +9,13 @@ import 'core/theme_controller.dart';
 import 'services/auth_service.dart';
 import 'view/main_tab/main_tab_view.dart';
 import 'core/media_cache.dart';
+import 'core/perf.dart';
 import 'view/on_boarding/started_view.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Frame timings and time-to-first-frame for Settings -> Performance.
+  Perf.instance.start();
   // Load the saved language and theme before the first frame so the app never
   // flashes the wrong one.
   await LocaleController.instance.load();

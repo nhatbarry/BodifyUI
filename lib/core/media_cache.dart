@@ -1,5 +1,7 @@
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
+import 'perf.dart';
+
 /// Disk cache for exercise catalog media.
 ///
 /// The defaults are wrong for this app in both directions that matter:
@@ -25,6 +27,7 @@ class MediaCache {
       _key,
       stalePeriod: const Duration(days: 180),
       maxNrOfCacheObjects: 1200,
+      fileService: HttpFileService(httpClient: MetricsClient()),
     ),
   );
 
@@ -45,6 +48,7 @@ class MediaCache {
       'bodify-exercise-video',
       stalePeriod: const Duration(days: 180),
       maxNrOfCacheObjects: 60,
+      fileService: HttpFileService(httpClient: MetricsClient()),
     ),
   );
 

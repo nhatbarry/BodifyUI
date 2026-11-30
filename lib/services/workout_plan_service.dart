@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../core/perf.dart';
 import '../core/api_config.dart';
 import '../core/api_exception.dart';
 import '../core/app_locale.dart';
@@ -19,7 +20,7 @@ class WorkoutPlanService {
 
   static final WorkoutPlanService instance = WorkoutPlanService._();
 
-  final http.Client _client = http.Client();
+  final http.Client _client = MetricsClient();
 
   /// Exercise names follow the UI language, exactly as the explorer does.
   static String get _language => LocaleController.instance.apiLanguage;

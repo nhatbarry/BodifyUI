@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../common/app_colors.dart';
 import '../../common_widget/exercise_thumbnail.dart';
 import '../../core/api_exception.dart';
+import '../../core/perf.dart';
 import '../../core/app_strings.dart';
 import '../../core/refresh_flags.dart';
 import '../../common_widget/achievement_unlock_dialog.dart';
@@ -128,7 +129,10 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView> {
     Future<void> Function() write,
   ) async {
     final before = _session;
+    // Tap to the frame showing the change.
+    final t = Perf.instance.timer('action_set_write');
     setState(() => _session = next);
+    t.done();
     _inFlight++;
     try {
       await write();

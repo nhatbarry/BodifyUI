@@ -4,6 +4,7 @@ import 'package:bodify/common_widget/tab_button.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/app_strings.dart';
+import '../../core/perf.dart';
 import '../../core/refresh_flags.dart';
 import '../ai_coach/ai_coach_view.dart';
 import '../exercise/catalog_explorer_view.dart';
@@ -40,6 +41,23 @@ class _MainTabViewState extends State<MainTabView> {
 
   static const _centerWidth = 80.0;
 
+  @override
+  void initState() {
+    super.initState();
+    Perf.instance.markHomeReady();
+  }
+
+  /// Tap to the frame that shows the new tab, for Settings -> Performance.
+  void _switchTo(int tab) {
+    if (tab == selectTab) {
+      setState(() {});
+      return;
+    }
+    final t = Perf.instance.timer('tab_switch');
+    setState(() => selectTab = tab);
+    t.done();
+  }
+
   Future<void> _openExplorer() async {
     // Keep the returned destination inside its existing tab and mounted state.
     final tab = await Navigator.push<int>(
@@ -47,7 +65,7 @@ class _MainTabViewState extends State<MainTabView> {
       MaterialPageRoute(builder: (context) => const CatalogExplorerView()),
     );
     if (tab == null || !mounted) return;
-    setState(() => selectTab = tab);
+    _switchTo(tab);
   }
 
   void _selectHome() {
@@ -61,7 +79,7 @@ class _MainTabViewState extends State<MainTabView> {
     }
     // Health readings change without a network refresh flag.
     _homeKey.currentState?.refreshHealth();
-    setState(() => selectTab = 0);
+    _switchTo(0);
   }
 
   void _selectProfile() {
@@ -69,7 +87,7 @@ class _MainTabViewState extends State<MainTabView> {
       RefreshFlags.profileAchievements = false;
       _profileKey.currentState?.refresh();
     }
-    setState(() => selectTab = 3);
+    _switchTo(3);
   }
 
   double _navigationHeight(List<String> labels, String exploreLabel) {
@@ -199,7 +217,7 @@ class _MainTabViewState extends State<MainTabView> {
                         selectIcon: 'assets/img/activity_tab_select.png',
                         label: labels[1],
                         isActive: selectTab == 1,
-                        onTap: () => setState(() => selectTab = 1),
+                        onTap: () => _switchTo(1),
                       ),
                     ),
                     SizedBox(
@@ -229,7 +247,7 @@ class _MainTabViewState extends State<MainTabView> {
                         iconData: Icons.auto_awesome,
                         label: labels[2],
                         isActive: selectTab == 2,
-                        onTap: () => setState(() => selectTab = 2),
+                        onTap: () => _switchTo(2),
                       ),
                     ),
                     Expanded(

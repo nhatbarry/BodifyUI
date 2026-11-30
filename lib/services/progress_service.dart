@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../core/perf.dart';
 import '../core/api_config.dart';
 import '../core/api_exception.dart';
 import '../models/progress_models.dart';
@@ -19,7 +20,7 @@ class ProgressService {
 
   static final ProgressService instance = ProgressService._();
 
-  final http.Client _client = http.Client();
+  final http.Client _client = MetricsClient();
 
   Future<http.Response> _send(
     Future<http.Response> Function(String token) request,
