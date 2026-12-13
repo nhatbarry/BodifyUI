@@ -7,6 +7,9 @@ import 'common/app_colors.dart';
 import 'core/app_locale.dart';
 import 'core/theme_controller.dart';
 import 'services/auth_service.dart';
+import 'services/biometric_service.dart';
+import 'view/login/biometric_lock_view.dart';
+import 'view/login/login_view.dart';
 import 'view/main_tab/main_tab_view.dart';
 import 'core/media_cache.dart';
 import 'core/perf.dart';
@@ -20,6 +23,7 @@ Future<void> main() async {
   // flashes the wrong one.
   await LocaleController.instance.load();
   await ThemeController.instance.load();
+  await BiometricService.instance.load();
   // Not awaited: the first frame must not wait on a cache warm-up, it only
   // needs the database to be opening already by the time a screen asks.
   unawaited(MediaCache.warmUp());
@@ -29,6 +33,22 @@ Future<void> main() async {
 /// Lets code outside the widget tree (a session found dead after the app
 /// opened on it) move the user to the sign-in screens.
 final GlobalKey<NavigatorState> rootNavigator = GlobalKey<NavigatorState>();
+
+/// Replaces every screen with the sign-in ones, then lifts the biometric lock.
+///
+/// In that order and without a transition: the lock is what hides the
+/// signed-in screens, so it may only go once they are gone.
+Future<void> _showSignIn({bool login = false}) async {
+  PageRoute<void> page(Widget child) => PageRouteBuilder<void>(
+        pageBuilder: (_, __, ___) => child,
+        transitionDuration: Duration.zero,
+      );
+  final navigator = rootNavigator.currentState;
+  navigator?.pushAndRemoveUntil(page(const StartedView()), (route) => false);
+  if (login) navigator?.push(page(const LoginView()));
+  await WidgetsBinding.instance.endOfFrame;
+  BiometricService.instance.release();
+}
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
@@ -60,6 +80,14 @@ class MyApp extends StatelessWidget {
           theme: buildBodifyTheme(Brightness.light),
           darkTheme: buildBodifyTheme(Brightness.dark),
           themeMode: ThemeController.instance.mode,
+          builder: (context, child) => BiometricLockGate(
+            service: BiometricService.instance,
+            onUsePassword: () async {
+              await AuthService.instance.logout();
+              await _showSignIn(login: true);
+            },
+            child: child!,
+          ),
           home: const AuthGate(),
         );
       },
@@ -87,13 +115,13 @@ class _AuthGateState extends State<AuthGate> {
 
   Future<bool> _restore() async {
     try {
-      AuthService.instance.onSessionLost = () {
-        rootNavigator.currentState?.pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const StartedView()),
-          (route) => false,
-        );
-      };
+      AuthService.instance.onSessionLost = () => unawaited(_showSignIn());
       final user = await AuthService.instance.restoreSessionFast();
+      if (user == null) {
+        // No session, so nothing for the lock to guard.
+        await BiometricService.instance.forget();
+        BiometricService.instance.release();
+      }
       return user != null;
     } catch (_) {
       // Offline or backend down: fall back to onboarding rather than hanging

@@ -9,6 +9,7 @@ import '../core/api_client.dart';
 import '../core/api_config.dart';
 import '../core/api_exception.dart';
 import '../models/auth_models.dart';
+import 'biometric_service.dart';
 import 'token_storage.dart';
 
 /// Talks to the Bodify backend's /api/v1/auth endpoints.
@@ -306,6 +307,7 @@ class AuthService {
     }
 
     await _storage.clear();
+    await BiometricService.instance.forget();
     (await SharedPreferences.getInstance()).remove(_meKey);
     currentUser.value = null;
   }
@@ -359,6 +361,7 @@ class AuthService {
     // The backend has already revoked the sessions; clearing locally keeps
     // the app from holding a token it knows is dead.
     await _storage.clear();
+    await BiometricService.instance.forget();
     currentUser.value = null;
   }
 

@@ -74,6 +74,8 @@ dependencies:
   google_sign_in: ^7.2.0
   flutter_web_auth_2: ^5.1.0
   health: ^13.3.2
+  local_auth: ^3.0.3
+  local_auth_android: ^2.3.2
 
 dependency_overrides: 
   intl: ^0.18.1

@@ -4,6 +4,8 @@
 <dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Bodify dùng camera để đếm số rep và góp ý tư thế khi bạn tập. Video không được ghi lại hay gửi đi đâu cả.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Bodify dùng Face ID để mở khoá ứng dụng.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>

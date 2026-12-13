@@ -5,6 +5,7 @@ import '../../core/api_exception.dart';
 import '../../core/app_strings.dart';
 import '../../models/auth_models.dart';
 import '../../services/auth_service.dart';
+import '../../services/biometric_service.dart';
 import '../on_boarding/started_view.dart';
 
 /// Changing the email address or the password.
@@ -28,6 +29,24 @@ class _AccountSecurityViewState extends State<AccountSecurityView> {
   final _confirmPassword = TextEditingController();
 
   bool _busy = false;
+  bool _biometricAvailable = false;
+
+  @override
+  void initState() {
+    super.initState();
+    BiometricService.instance.isAvailable().then((available) {
+      if (mounted) setState(() => _biometricAvailable = available);
+    });
+  }
+
+  Future<void> _toggleBiometric(bool value) async {
+    setState(() => _busy = true);
+    final result = await BiometricService.instance.setEnabled(value);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    final message = biometricMessage(result);
+    if (message != null) _show(message);
+  }
 
   @override
   void dispose() {
@@ -139,6 +158,12 @@ class _AccountSecurityViewState extends State<AccountSecurityView> {
               ),
             ),
             const SizedBox(height: 22),
+            // Still shown when it is on, whatever the sensor says now, so
+            // there is always a way to turn it off.
+            if (_biometricAvailable || BiometricService.instance.enabled) ...[
+              _biometricSwitch(colors),
+              const SizedBox(height: 24),
+            ],
             _section(
               colors,
               title: tr('title_change_email'),
@@ -166,6 +191,28 @@ class _AccountSecurityViewState extends State<AccountSecurityView> {
               ],
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _biometricSwitch(BodifyColors colors) {
+    return Material(
+      color: colors.surfaceVariant,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: AnimatedBuilder(
+        animation: BiometricService.instance,
+        builder: (context, _) => SwitchListTile(
+          value: BiometricService.instance.enabled,
+          onChanged: _toggleBiometric,
+          activeThumbColor: colors.primary1,
+          secondary: Icon(Icons.fingerprint, color: colors.primary1),
+          title: Text(tr('title_biometric'),
+              style: TextStyle(
+                  color: colors.textPrimary,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600)),
         ),
       ),
     );
