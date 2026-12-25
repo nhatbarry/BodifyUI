@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../common/app_colors.dart';
 import '../../common_widget/exercise_thumbnail.dart';
+import '../../common_widget/round_button.dart';
 import '../../common_widget/set_input_fields.dart';
 import '../../core/api_exception.dart';
 import '../../core/perf.dart';
@@ -24,13 +25,24 @@ import 'workout_sets_view.dart';
 class ScheduleCalendarView extends StatefulWidget {
   final WorkoutPlan plan;
 
-  const ScheduleCalendarView({super.key, required this.plan});
+  /// Drawn inside the Workout tab rather than as a page of its own: no app
+  /// bar (the tab has one), and the calendar opens on the current week, with
+  /// the whole month one tap away.
+  final bool embedded;
+
+  const ScheduleCalendarView({
+    super.key,
+    required this.plan,
+    this.embedded = false,
+  });
 
   @override
-  State<ScheduleCalendarView> createState() => _ScheduleCalendarViewState();
+  State<ScheduleCalendarView> createState() => ScheduleCalendarViewState();
 }
 
-class _ScheduleCalendarViewState extends State<ScheduleCalendarView> {
+/// Public so the Workout tab can [reload] it after an exercise was added to
+/// today from the exercise search.
+class ScheduleCalendarViewState extends State<ScheduleCalendarView> {
   // Monday-first, matching how Vietnamese calendars are written.
   List<String> get _dayHeaders =>
       const ['dow_mon', 'dow_tue', 'dow_wed', 'dow_thu', 'dow_fri', 'dow_sat', 'dow_sun'].map(tr).toList();
@@ -38,6 +50,19 @@ class _ScheduleCalendarViewState extends State<ScheduleCalendarView> {
   late final DateTime _today = dateOnly(DateTime.now());
   late DateTime _selectedDate = _today;
   late DateTime _displayMonth = DateTime(_today.year, _today.month);
+
+  /// A week strip or the full month grid. Embedded, the week is the default:
+  /// most visits are about today and the next few days.
+  late bool _monthView = !widget.embedded;
+
+  DateTime get _weekStart =>
+      _selectedDate.subtract(Duration(days: _selectedDate.weekday - 1));
+
+  /// Re-reads the visible dates and the selected day.
+  void reload() {
+    _loadMonth();
+    _loadDay();
+  }
 
   /// Dates in the visible month that have something planned.
   Map<DateTime, CalendarEntry> _monthEntries = {};
@@ -72,10 +97,15 @@ class _ScheduleCalendarViewState extends State<ScheduleCalendarView> {
       _error = null;
     });
     try {
+      // The month, plus the selected week where it runs into the next or
+      // previous month, so the week strip has every dot it shows.
+      final weekEnd = _weekStart.add(const Duration(days: 6));
+      final from = _weekStart.isBefore(_monthStart) ? _weekStart : _monthStart;
+      final to = weekEnd.isAfter(_monthEnd) ? weekEnd : _monthEnd;
       final entries = await WorkoutPlanService.instance.calendar(
         planId: widget.plan.planId,
-        from: _monthStart,
-        to: _monthEnd,
+        from: from,
+        to: to,
       );
       if (!mounted) return;
       setState(() {
@@ -146,9 +176,15 @@ class _ScheduleCalendarViewState extends State<ScheduleCalendarView> {
       _selectedDay = null;
       _selectedSession = null;
     });
-    // Jumping across a month boundary is possible from the "today" shortcut.
+    // Jumping across a month boundary is possible from the "today" shortcut,
+    // and a step of the week strip can land in another week.
+    final weekChanged = !_monthView &&
+        !_weekStart.isAtSameMomentAs(
+            date.subtract(Duration(days: date.weekday - 1)));
     if (date.year != _displayMonth.year || date.month != _displayMonth.month) {
       _displayMonth = DateTime(date.year, date.month);
+      _loadMonth();
+    } else if (weekChanged) {
       _loadMonth();
     }
     _loadDay();
@@ -276,6 +312,19 @@ class _ScheduleCalendarViewState extends State<ScheduleCalendarView> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    if (widget.embedded) {
+      return RefreshIndicator(
+        onRefresh: () async => reload(),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 30),
+          children: [
+            _buildCalendarCard(),
+            const SizedBox(height: 18),
+            _buildDaySection(),
+          ],
+        ),
+      );
+    }
     return Scaffold(
       backgroundColor: colors.surface,
       appBar: AppBar(
@@ -322,7 +371,9 @@ class _ScheduleCalendarViewState extends State<ScheduleCalendarView> {
           Row(
             children: [
               IconButton(
-                onPressed: () => _shiftMonth(-1),
+                onPressed: () => _monthView
+                    ? _shiftMonth(-1)
+                    : _selectDate(_selectedDate.subtract(const Duration(days: 7))),
                 icon: Icon(Icons.chevron_left, color: colors.textPrimary),
               ),
               Expanded(
@@ -336,11 +387,45 @@ class _ScheduleCalendarViewState extends State<ScheduleCalendarView> {
                 ),
               ),
               IconButton(
-                onPressed: () => _shiftMonth(1),
+                onPressed: () => _monthView
+                    ? _shiftMonth(1)
+                    : _selectDate(_selectedDate.add(const Duration(days: 7))),
                 icon: Icon(Icons.chevron_right, color: colors.textPrimary),
               ),
             ],
           ),
+          if (widget.embedded)
+            Row(
+              children: [
+                if (_selectedDate != _today)
+                  TextButton(
+                    onPressed: () => _selectDate(_today),
+                    child: Text(tr('label_today'),
+                        style: TextStyle(
+                            color: colors.primary1,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600)),
+                  ),
+                const Spacer(),
+                TextButton(
+                  onPressed: () {
+                    setState(() {
+                      _monthView = !_monthView;
+                      // The grid shows the month the selected date is in.
+                      _displayMonth =
+                          DateTime(_selectedDate.year, _selectedDate.month);
+                    });
+                    _loadMonth();
+                  },
+                  child: Text(
+                      tr(_monthView ? 'btn_view_week' : 'btn_view_month'),
+                      style: TextStyle(
+                          color: colors.primary1,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600)),
+                ),
+              ],
+            ),
           Row(
             children: [
               for (var i = 0; i < _dayHeaders.length; i++)
@@ -361,7 +446,16 @@ class _ScheduleCalendarViewState extends State<ScheduleCalendarView> {
             ],
           ),
           const SizedBox(height: 4),
-          ..._buildWeekRows(),
+          if (_monthView)
+            ..._buildWeekRows()
+          else
+            Row(
+              children: [
+                for (var i = 0; i < 7; i++)
+                  Expanded(
+                      child: _buildDayCell(_weekStart.add(Duration(days: i)))),
+              ],
+            ),
           if (_loadingMonth)
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -400,16 +494,17 @@ class _ScheduleCalendarViewState extends State<ScheduleCalendarView> {
             Expanded(
                 child: day == null
                     ? const SizedBox(height: 46)
-                    : _buildDayCell(day)),
+                    : _buildDayCell(DateTime(
+                        _displayMonth.year, _displayMonth.month, day))),
         ],
       ));
     }
     return rows;
   }
 
-  Widget _buildDayCell(int day) {
+  Widget _buildDayCell(DateTime date) {
     final colors = context.colors;
-    final date = DateTime(_displayMonth.year, _displayMonth.month, day);
+    final day = date.day;
     final isToday = date == _today;
     final isSelected = date == _selectedDate;
     final entry = _monthEntries[date];
@@ -555,18 +650,18 @@ class _ScheduleCalendarViewState extends State<ScheduleCalendarView> {
     final session = _selectedSession;
 
     if (session == null) {
-      return Align(
-        alignment: Alignment.centerLeft,
-        child: FilledButton.icon(
-          onPressed: _busySession ? null : _startWorkout,
-          icon: const Icon(Icons.play_arrow, size: 18),
-          style: FilledButton.styleFrom(
-            backgroundColor: colors.primary1,
-            foregroundColor: colors.onPrimary,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      // The one thing this date is for: as wide and as tall as a thumb.
+      return Padding(
+        padding: const EdgeInsets.only(top: 6, bottom: 4),
+        child: SizedBox(
+          height: 48,
+          child: RoundButton(
+            title: tr('btn_start_workout'),
+            type: RoundButtonType.bgGradient,
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            onPressed: _busySession ? null : _startWorkout,
           ),
-          label: Text(tr('btn_start_workout'),
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
         ),
       );
     }

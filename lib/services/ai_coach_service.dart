@@ -267,7 +267,7 @@ class ApiAiCoachService implements AiCoachService {
         ApiConfig.path('/ai-coach/sessions'),
         headers: {'Authorization': 'Bearer $token'},
       ),
-      timeout: const Duration(seconds: 20),
+      timeout: const Duration(seconds: 120),
     );
     return (_decode(response) as List<dynamic>)
         .map((e) => ChatSession.fromJson(e as Map<String, dynamic>))
@@ -281,7 +281,7 @@ class ApiAiCoachService implements AiCoachService {
         ApiConfig.path('/ai-coach/sessions/$sessionId'),
         headers: {'Authorization': 'Bearer $token'},
       ),
-      timeout: const Duration(seconds: 20),
+      timeout: const Duration(seconds: 120),
     );
     return ChatSession.fromJson(_decode(response) as Map<String, dynamic>);
   }
@@ -293,7 +293,7 @@ class ApiAiCoachService implements AiCoachService {
         ApiConfig.path('/ai-coach/sessions/$sessionId'),
         headers: {'Authorization': 'Bearer $token'},
       ),
-      timeout: const Duration(seconds: 20),
+      timeout: const Duration(seconds: 120),
     );
     _decode(response);
   }
@@ -321,7 +321,7 @@ class ApiAiCoachService implements AiCoachService {
         ApiConfig.path('/ai-coach/messages/$messageId/schedule/dismiss'),
         headers: {'Authorization': 'Bearer $token'},
       ),
-      timeout: const Duration(seconds: 20),
+      timeout: const Duration(seconds: 120),
     );
     return ChatMessage.fromJson(_decode(response) as Map<String, dynamic>);
   }

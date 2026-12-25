@@ -275,21 +275,6 @@ class _FoodPickerSheetState extends State<FoodPickerSheet> {
                       ),
                     ),
                   ),
-                  if (widget.onPhoto != null)
-                    IconButton(
-                      tooltip: AppStrings.of('btn_meal_photo'),
-                      onPressed: () {
-                        Navigator.pop(context, false);
-                        widget.onPhoto!();
-                      },
-                      icon: Icon(Icons.photo_camera_outlined,
-                          color: colors.primary1),
-                    ),
-                  TextButton.icon(
-                    onPressed: () => _enterManually(),
-                    icon: const Icon(Icons.edit_note, size: 20),
-                    label: Text(AppStrings.of('btn_custom_food')),
-                  ),
                   IconButton(
                     onPressed: () => Navigator.pop(context),
                     icon: Icon(Icons.close, color: colors.textSecondary),
@@ -315,6 +300,35 @@ class _FoodPickerSheetState extends State<FoodPickerSheet> {
                     borderSide: BorderSide.none,
                   ),
                 ),
+              ),
+            ),
+            // The other two ways in, side by side under the search: a photo
+            // of the plate, or a food typed in by hand.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+              child: Row(
+                children: [
+                  if (widget.onPhoto != null) ...[
+                    Expanded(
+                      child: _WayIn(
+                        icon: Icons.photo_camera_outlined,
+                        label: AppStrings.of('btn_take_photo'),
+                        onTap: () {
+                          Navigator.pop(context, false);
+                          widget.onPhoto!();
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    child: _WayIn(
+                      icon: Icons.edit_note,
+                      label: AppStrings.of('btn_custom_food'),
+                      onTap: () => _enterManually(),
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 8),
@@ -1097,6 +1111,36 @@ class _CustomFoodSheetState extends State<_CustomFoodSheet> {
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide.none,
         ),
+      ),
+    );
+  }
+}
+
+/// One of the picker's two other ways in, under the search field.
+class _WayIn extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _WayIn({required this.icon, required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return OutlinedButton.icon(
+      onPressed: onTap,
+      icon: Icon(icon, size: 20, color: colors.primary1),
+      label: Text(label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+              color: colors.textPrimary,
+              fontSize: 14,
+              fontWeight: FontWeight.w600)),
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 48),
+        side: BorderSide(color: colors.textSecondary.withValues(alpha: 0.25)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     );
   }

@@ -40,7 +40,7 @@ class AuthService {
       Future<http.Response> Function() request) async {
     late http.Response response;
     try {
-      response = await request().timeout(const Duration(seconds: 20));
+      response = await request().timeout(const Duration(seconds: 120));
     } on TimeoutException {
       throw const ApiException('The server took too long to respond.');
     } catch (_) {

@@ -1,4 +1,4 @@
-import 'package:animated_toggle_switch/animated_toggle_switch.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../common/app_colors.dart';
@@ -9,19 +9,13 @@ import '../../core/theme_controller.dart';
 import '../../services/auth_service.dart';
 import '../on_boarding/started_view.dart';
 import 'account_security_view.dart';
-import 'achievements_view.dart';
 import 'performance_view.dart';
 import 'personal_data_view.dart';
-import 'progress_view.dart';
 
-/// Everything that used to sit directly on the Profile screen - Account,
-/// Notification, Other - moved one level deeper.
+/// Configuration only: the account, language, theme and sign-out.
 ///
-/// The Profile screen kept growing sections that are configuration, not
-/// identity: language, theme, logout have nothing to do with looking at your
-/// own name and stats. Pulling them into one settings screen leaves Profile
-/// free for what is actually about the profile (avatar, stats, and whatever
-/// Achievement/Activity History/Workout Progress become).
+/// What is about the person - progress, records, badges - is on the profile
+/// screen itself, not one level down here.
 class SettingsView extends StatefulWidget {
   const SettingsView({super.key});
 
@@ -30,12 +24,12 @@ class SettingsView extends StatefulWidget {
 }
 
 class _SettingsViewState extends State<SettingsView> {
-  // Local only - the kit never wired this to a backend, and that has not
-  // changed here.
-  bool _popupNotification = false;
-
   // Getters, not fields: `tr` reads the live language, so a list built once at
   // construction would keep whichever language was active then.
+  //
+  // Only rows that do something. Achievements and progress live on the
+  // profile screen; "Activity history", "Contact us", "Privacy policy" and
+  // the pop-up notification switch were kit stubs that did nothing.
   List<Map<String, String>> get _accountRows => [
         {
           "image": "assets/img/p_personal.png",
@@ -47,34 +41,9 @@ class _SettingsViewState extends State<SettingsView> {
           "name": tr('title_account_security'),
           "tag": "account_security"
         },
-        {
-          "image": "assets/img/p_achi.png",
-          "name": tr('label_achievement'),
-          "tag": "achievement"
-        },
-        {
-          "image": "assets/img/p_activity.png",
-          "name": tr('label_activity_history'),
-          "tag": "activity_history"
-        },
-        {
-          "image": "assets/img/p_workout.png",
-          "name": tr('label_workout_progress'),
-          "tag": "workout_progress"
-        },
       ];
 
   List<Map<String, String>> get _otherRows => [
-        {
-          "image": "assets/img/p_contact.png",
-          "name": tr('label_contact_us'),
-          "tag": "contact"
-        },
-        {
-          "image": "assets/img/p_privacy.png",
-          "name": tr('label_privacy_policy'),
-          "tag": "privacy"
-        },
         {
           "image": "assets/img/p_setting.png",
           "name": "__language__",
@@ -85,11 +54,15 @@ class _SettingsViewState extends State<SettingsView> {
           "name": "__appearance__",
           "tag": "appearance"
         },
-        {
-          "image": "assets/img/p_activity.png",
-          "name": tr('label_perf_settings_row'),
-          "tag": "performance"
-        },
+        // A measuring tool, not a setting: listed in debug builds only. A
+        // release build reaches it by long-pressing the screen title, which
+        // is how the benchmark runs on release APKs still get to it.
+        if (kDebugMode)
+          {
+            "image": "assets/img/p_activity.png",
+            "name": tr('label_perf_settings_row'),
+            "tag": "performance"
+          },
         {
           "image": "assets/img/p_setting.png",
           "name": tr('btn_logout'),
@@ -250,12 +223,15 @@ class _SettingsViewState extends State<SettingsView> {
         elevation: 0,
         centerTitle: true,
         iconTheme: IconThemeData(color: context.colors.textPrimary),
-        title: Text(
-          tr('label_setting'),
-          style: TextStyle(
-              color: context.colors.textPrimary,
-              fontSize: 16,
-              fontWeight: FontWeight.w700),
+        title: GestureDetector(
+          onLongPress: () => _open(const PerformanceView()),
+          child: Text(
+            tr('label_setting'),
+            style: TextStyle(
+                color: context.colors.textPrimary,
+                fontSize: 16,
+                fontWeight: FontWeight.w700),
+          ),
         ),
       ),
       body: SingleChildScrollView(
@@ -274,105 +250,16 @@ class _SettingsViewState extends State<SettingsView> {
                   itemBuilder: (context, index) {
                     final row = _accountRows[index];
 
-                    // Achievement and Activity History are still stubs; the
-                    // two that are built route to their screens.
-                    final destinations = <String, Widget>{
-                      'personal_data': const PersonalDataView(),
-                      'account_security': const AccountSecurityView(),
-                      'workout_progress': const ProgressView(),
-                      'achievement': const AchievementsView(),
-                    };
-                    final destination = destinations[row["tag"]];
+                    final destination = row["tag"] == 'personal_data'
+                        ? const PersonalDataView()
+                        : const AccountSecurityView();
 
                     return SettingRow(
                       icon: row["image"]!,
                       title: row["name"]!,
-                      onPressed: destination == null
-                          ? () {}
-                          : () => _open(destination),
+                      onPressed: () => _open(destination),
                     );
                   },
-                ),
-              ),
-              const SizedBox(height: 25),
-              _sectionCard(
-                title: tr('title_notification_section'),
-                child: SizedBox(
-                  height: 30,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Image.asset("assets/img/p_notification.png",
-                          height: 15, width: 15, fit: BoxFit.contain),
-                      const SizedBox(width: 15),
-                      Expanded(
-                        child: Text(
-                          tr('label_popup_notification'),
-                          style: TextStyle(
-                            color: context.colors.textPrimary,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                      CustomAnimatedToggleSwitch<bool>(
-                        current: _popupNotification,
-                        values: const [false, true],
-                        dif: 0.0,
-                        indicatorSize: const Size.square(30.0),
-                        animationDuration: const Duration(milliseconds: 200),
-                        animationCurve: Curves.linear,
-                        onChanged: (b) =>
-                            setState(() => _popupNotification = b),
-                        iconBuilder: (context, local, global) =>
-                            const SizedBox(),
-                        defaultCursor: SystemMouseCursors.click,
-                        onTap: () => setState(
-                            () => _popupNotification = !_popupNotification),
-                        iconsTappable: false,
-                        wrapperBuilder: (context, global, child) {
-                          return Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              Positioned(
-                                left: 10.0,
-                                right: 10.0,
-                                height: 30.0,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                        colors:
-                                            context.colors.secondaryGradient),
-                                    borderRadius: const BorderRadius.all(
-                                        Radius.circular(50.0)),
-                                  ),
-                                ),
-                              ),
-                              child,
-                            ],
-                          );
-                        },
-                        foregroundIndicatorBuilder: (context, global) {
-                          return SizedBox.fromSize(
-                            size: const Size(10, 10),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: context.colors.surface,
-                                borderRadius:
-                                    const BorderRadius.all(Radius.circular(50.0)),
-                                boxShadow: const [
-                                  BoxShadow(
-                                      color: Colors.black38,
-                                      spreadRadius: 0.05,
-                                      blurRadius: 1.1,
-                                      offset: Offset(0.0, 0.8))
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
                 ),
               ),
               const SizedBox(height: 25),

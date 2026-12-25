@@ -39,6 +39,11 @@ class RefreshFlags {
 
   static bool homeProfile = false;
 
+  /// A workout was started or reopened from Home's "today" card. The
+  /// Workout tab is kept alive, so its calendar still shows "Start" for
+  /// today until it re-reads the day.
+  static bool workoutTab = false;
+
   static void markProfileEdited() {
     homeProfile = true;
   }

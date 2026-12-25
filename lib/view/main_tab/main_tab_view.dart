@@ -7,11 +7,17 @@ import '../../core/app_strings.dart';
 import '../../core/perf.dart';
 import '../../core/refresh_flags.dart';
 import '../ai_coach/ai_coach_view.dart';
-import '../exercise/catalog_explorer_view.dart';
 import '../home/home_view.dart';
+import '../meal_planner/meal_diary_view.dart';
 import '../profile/profile_view.dart';
-import '../tracker/tracker_view.dart';
+import '../tracker/workout_tab_view.dart';
 
+/// Five tabs, one job each: today, workout, nutrition, the coach, me.
+///
+/// Workout and nutrition used to share one "Tracker" tab behind a switch,
+/// and the centre of the bar was a search button for browsing catalogs.
+/// Exercise search now lives in the Workout tab's title bar and food search
+/// in the food picker, where each is used.
 class MainTabView extends StatefulWidget {
   const MainTabView({super.key});
 
@@ -20,26 +26,33 @@ class MainTabView extends StatefulWidget {
 }
 
 class _MainTabViewState extends State<MainTabView> {
-  int selectTab = 0;
+  static const _home = 0, _workout = 1, _nutrition = 2, _coach = 3, _me = 4;
+
+  int selectTab = _home;
 
   // Built once and kept alive for the life of this screen, rather than a
-  // fresh `HomeView()` / `TrackerView()` swapped in on every tap. The old
-  // approach destroyed and recreated the whole subtree on every switch, so
-  // each tab's initState() re-ran and every one of its network calls fired
-  // again - the lag was every screen paying its full load cost on every
-  // visit, not just the first. IndexedStack keeps all four mounted and just
-  // toggles which one paints, so state (and the data already fetched) survive
-  // a round trip through the other tabs.
+  // fresh `HomeView()` swapped in on every tap. Rebuilding destroyed and
+  // recreated the whole subtree on every switch, so each tab's initState()
+  // re-ran and every one of its network calls fired again. IndexedStack keeps
+  // all five mounted and just toggles which one paints.
   final _homeKey = GlobalKey<HomeViewState>();
+  final _workoutKey = GlobalKey<WorkoutTabViewState>();
+  final _diaryKey = GlobalKey<MealDiaryViewState>();
   final _profileKey = GlobalKey<ProfileViewState>();
+
   late final List<Widget> _tabs = [
-    HomeView(key: _homeKey),
-    const TrackerView(),
+    HomeView(
+      key: _homeKey,
+      onOpenWorkout: _selectWorkout,
+      onOpenNutrition: () => _switchTo(_nutrition),
+      onAddFood: () => _quickAdd(photo: false),
+      onPhoto: () => _quickAdd(photo: true),
+    ),
+    WorkoutTabView(key: _workoutKey),
+    _NutritionTab(diaryKey: _diaryKey),
     const AiCoachView(),
     ProfileView(key: _profileKey),
   ];
-
-  static const _centerWidth = 80.0;
 
   @override
   void initState() {
@@ -58,16 +71,6 @@ class _MainTabViewState extends State<MainTabView> {
     t.done();
   }
 
-  Future<void> _openExplorer() async {
-    // Keep the returned destination inside its existing tab and mounted state.
-    final tab = await Navigator.push<int>(
-      context,
-      MaterialPageRoute(builder: (context) => const CatalogExplorerView()),
-    );
-    if (tab == null || !mounted) return;
-    _switchTo(tab);
-  }
-
   void _selectHome() {
     if (RefreshFlags.homeActivity) {
       RefreshFlags.homeActivity = false;
@@ -77,9 +80,19 @@ class _MainTabViewState extends State<MainTabView> {
       RefreshFlags.homeProfile = false;
       _homeKey.currentState?.refreshProfile();
     }
-    // Health readings change without a network refresh flag.
+    // Health readings change without a network refresh flag, and today's
+    // plan and diary are edited on the other tabs.
     _homeKey.currentState?.refreshHealth();
-    _switchTo(0);
+    _homeKey.currentState?.refreshToday();
+    _switchTo(_home);
+  }
+
+  void _selectWorkout() {
+    if (RefreshFlags.workoutTab) {
+      RefreshFlags.workoutTab = false;
+      _workoutKey.currentState?.refresh();
+    }
+    _switchTo(_workout);
   }
 
   void _selectProfile() {
@@ -87,32 +100,34 @@ class _MainTabViewState extends State<MainTabView> {
       RefreshFlags.profileAchievements = false;
       _profileKey.currentState?.refresh();
     }
-    _switchTo(3);
+    _switchTo(_me);
   }
 
-  double _navigationHeight(List<String> labels, String exploreLabel) {
+  /// Home's "Add food" / "Take photo": the diary on today, then its flow.
+  void _quickAdd({required bool photo}) {
+    _switchTo(_nutrition);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _diaryKey.currentState?.quickAdd(photo: photo);
+    });
+  }
+
+  double _navigationHeight(List<String> labels) {
     final media = MediaQuery.of(context);
     final tabLabelWidth =
-        (media.size.width - media.padding.horizontal - 16 - _centerWidth) / 4 -
-            8;
+        (media.size.width - media.padding.horizontal - 16) / labels.length - 8;
     final style = TabButton.labelStyle(context);
     var labelHeight = 0.0;
-    for (var index = 0; index <= labels.length; index++) {
+    for (final label in labels) {
       final painter = TextPainter(
-        text: TextSpan(
-          text: index == labels.length ? exploreLabel : labels[index],
-          style: style,
-        ),
+        text: TextSpan(text: label, style: style),
         textDirection: Directionality.of(context),
         textScaler: TabButton.labelTextScaler(context),
-      )..layout(
-          maxWidth: index == labels.length ? _centerWidth - 8 : tabLabelWidth,
-        );
+      )..layout(maxWidth: tabLabelWidth);
       if (painter.height > labelHeight) labelHeight = painter.height;
       painter.dispose();
     }
-    // Labels start 38 dp below the bar's top, just below the search button.
-    // Keep the ordinary 56 dp bar, then grow it for translated/scaled text.
+    // Labels start 38 dp below the bar's top, under the icon. Keep the
+    // ordinary 56 dp bar, then grow it for translated/scaled text.
     final required = (38 + labelHeight + 5).ceilToDouble();
     return required > kToolbarHeight ? required : kToolbarHeight;
   }
@@ -121,73 +136,22 @@ class _MainTabViewState extends State<MainTabView> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final labels = [
-      tr('nav_home'),
-      tr('nav_tracker'),
-      tr('nav_ai_coach'),
-      tr('title_profile'),
+      tr('nav_today'),
+      tr('nav_workout'),
+      tr('nav_nutrition'),
+      tr('nav_coach'),
+      tr('nav_me'),
     ];
-    final exploreLabel = tr('nav_explore');
-    final navigationHeight = _navigationHeight(labels, exploreLabel);
+    final navigationHeight = _navigationHeight(labels);
 
     return Scaffold(
       backgroundColor: colors.surface,
       body: FadeIndexedStack(index: selectTab, children: _tabs),
-      floatingActionButtonLocation: _PinnedCenterDocked(navigationHeight),
-      floatingActionButton: Semantics(
-        label: exploreLabel,
-        button: true,
-        onTap: _openExplorer,
-        child: ExcludeSemantics(
-          child: Tooltip(
-            message: exploreLabel,
-            excludeFromSemantics: true,
-            child: SizedBox(
-              width: 70,
-              height: 70,
-              child: DecoratedBox(
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black12,
-                      blurRadius: 8,
-                      offset: Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: Material(
-                  color: Colors.transparent,
-                  shape: const CircleBorder(),
-                  clipBehavior: Clip.antiAlias,
-                  child: Ink(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: LinearGradient(colors: colors.primaryGradient),
-                    ),
-                    child: InkWell(
-                      onTap: _openExplorer,
-                      customBorder: const CircleBorder(),
-                      child:
-                          Icon(Icons.search, color: colors.onPrimary, size: 30),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
       bottomNavigationBar: Container(
-        // BottomAppBar's own height stops at kToolbarHeight, which leaves a
-        // gap between the bar and the true bottom edge on any phone with a
-        // home-indicator inset (or, on Android, the gesture-nav strip) - the
-        // background colour behind that gap is whatever the page underneath
-        // is, so the bar reads as a plain rectangle floating short of the
-        // device's rounded corners instead of one that actually reaches them.
-        // Painting the surface colour on a plain Container first and only
-        // then reserving the inset (via SafeArea) for the tappable row keeps
-        // the colour flush with the physical edge while the icons still sit
-        // above the unsafe zone.
+        // The surface colour is painted on a plain Container first and only
+        // then is the inset reserved (via SafeArea) for the tappable row, so
+        // the bar reaches the device's rounded bottom edge instead of
+        // stopping short of the home-indicator / gesture-nav inset.
         decoration: BoxDecoration(color: colors.surface, boxShadow: const [
           BoxShadow(color: Colors.black12, blurRadius: 6, offset: Offset(0, -2))
         ]),
@@ -206,56 +170,41 @@ class _MainTabViewState extends State<MainTabView> {
                       child: TabButton(
                         icon: 'assets/img/home_tab.png',
                         selectIcon: 'assets/img/home_tab_select.png',
-                        label: labels[0],
-                        isActive: selectTab == 0,
+                        label: labels[_home],
+                        isActive: selectTab == _home,
                         onTap: _selectHome,
                       ),
                     ),
                     Expanded(
                       child: TabButton(
-                        icon: 'assets/img/activity_tab.png',
-                        selectIcon: 'assets/img/activity_tab_select.png',
-                        label: labels[1],
-                        isActive: selectTab == 1,
-                        onTap: () => _switchTo(1),
+                        iconData: Icons.fitness_center,
+                        label: labels[_workout],
+                        isActive: selectTab == _workout,
+                        onTap: _selectWorkout,
                       ),
                     ),
-                    SizedBox(
-                      width: _centerWidth,
-                      child: ExcludeSemantics(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: InkWell(
-                            onTap: _openExplorer,
-                            borderRadius: BorderRadius.circular(12),
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(0, 38, 0, 5),
-                              child: Text(
-                                exploreLabel,
-                                textAlign: TextAlign.center,
-                                textScaler: TabButton.labelTextScaler(context),
-                                style: TabButton.labelStyle(context)
-                                    .copyWith(color: colors.textSecondary),
-                              ),
-                            ),
-                          ),
-                        ),
+                    Expanded(
+                      child: TabButton(
+                        iconData: Icons.restaurant_outlined,
+                        label: labels[_nutrition],
+                        isActive: selectTab == _nutrition,
+                        onTap: () => _switchTo(_nutrition),
                       ),
                     ),
                     Expanded(
                       child: TabButton(
                         iconData: Icons.auto_awesome,
-                        label: labels[2],
-                        isActive: selectTab == 2,
-                        onTap: () => _switchTo(2),
+                        label: labels[_coach],
+                        isActive: selectTab == _coach,
+                        onTap: () => _switchTo(_coach),
                       ),
                     ),
                     Expanded(
                       child: TabButton(
                         icon: 'assets/img/profile_tab.png',
                         selectIcon: 'assets/img/profile_tab_select.png',
-                        label: labels[3],
-                        isActive: selectTab == 3,
+                        label: labels[_me],
+                        isActive: selectTab == _me,
                         onTap: _selectProfile,
                       ),
                     ),
@@ -270,29 +219,37 @@ class _MainTabViewState extends State<MainTabView> {
   }
 }
 
-/// The search button, docked on the bottom bar and never anywhere else.
-///
-/// Flutter's `centerDocked` places the button on the top edge of the page
-/// content, and that edge moves: a SnackBar ("Meal deleted") lifts it, and so
-/// does the keyboard on the AI Coach tab, so the button jumped up and back
-/// down under the user's thumb. This measures from the bottom of the screen
-/// instead - the bar is its measured height above the device's own inset
-/// (`minViewPadding`, which the keyboard does not change) - so nothing that
-/// happens above the bar can move it.
-class _PinnedCenterDocked extends FloatingActionButtonLocation {
-  final double navigationHeight;
+/// The diary as a tab of its own, with its history in the title bar.
+class _NutritionTab extends StatelessWidget {
+  final GlobalKey<MealDiaryViewState> diaryKey;
 
-  const _PinnedCenterDocked(this.navigationHeight);
+  const _NutritionTab({required this.diaryKey});
 
   @override
-  Offset getOffset(ScaffoldPrelayoutGeometry geometry) {
-    final fab = geometry.floatingActionButtonSize;
-    final barTop = geometry.scaffoldSize.height -
-        geometry.minViewPadding.bottom -
-        navigationHeight;
-    return Offset(
-      (geometry.scaffoldSize.width - fab.width) / 2,
-      barTop - fab.height / 2,
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Scaffold(
+      backgroundColor: colors.surface,
+      appBar: AppBar(
+        backgroundColor: colors.surface,
+        elevation: 0,
+        automaticallyImplyLeading: false,
+        titleSpacing: 20,
+        title: Text(tr('nav_nutrition'),
+            style: TextStyle(
+                color: colors.textPrimary,
+                fontSize: 22,
+                fontWeight: FontWeight.w700)),
+        actions: [
+          IconButton(
+            tooltip: tr('title_nutrition_history'),
+            onPressed: () => diaryKey.currentState?.openHistory(),
+            icon: Icon(Icons.bar_chart_rounded, color: colors.textPrimary),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: SafeArea(top: false, child: MealDiaryView(key: diaryKey)),
     );
   }
 }

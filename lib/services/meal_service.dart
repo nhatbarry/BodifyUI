@@ -24,7 +24,7 @@ class MealService {
 
   Future<http.Response> _send(
     Future<http.Response> Function(String token) request, {
-    Duration timeout = const Duration(seconds: 20),
+    Duration timeout = const Duration(seconds: 120),
   }) async {
     final token = await AuthService.instance.validAccessToken();
     if (token == null) {

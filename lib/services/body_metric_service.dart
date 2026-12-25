@@ -31,7 +31,7 @@ class BodyMetricService {
 
     http.Response response;
     try {
-      response = await request(token).timeout(const Duration(seconds: 20));
+      response = await request(token).timeout(const Duration(seconds: 120));
     } on TimeoutException {
       throw const ApiException('The server took too long to respond.');
     } catch (_) {
@@ -47,7 +47,7 @@ class BodyMetricService {
       }
       try {
         response = await request(session.accessToken)
-            .timeout(const Duration(seconds: 20));
+            .timeout(const Duration(seconds: 120));
       } catch (_) {
         throw const ApiException('Cannot reach the server. Is the backend running?');
       }

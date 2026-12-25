@@ -56,6 +56,104 @@ class MealDiaryViewState extends State<MealDiaryView> {
   /// Public so the tab can refresh it after something else changes the diary.
   Future<void> refresh() => _load(silent: true);
 
+  /// From Home's "Add food" / "Take photo": open today, pick the meal (or
+  /// make the first one), then the picker or the camera.
+  Future<void> quickAdd({bool photo = false}) async {
+    final today = _dateOnly(DateTime.now());
+    if (_dateOnly(_date) != today || _diary == null) {
+      setState(() => _date = today);
+      await _load();
+    }
+    final diary = _diary;
+    if (!mounted || diary == null) return;
+
+    Meal? meal;
+    var created = false;
+    if (diary.meals.isEmpty) {
+      try {
+        meal = await MealService.instance.createMeal(date: today);
+        created = true;
+      } on ApiException catch (e) {
+        _toast(e.message);
+        return;
+      }
+      await _load(silent: true);
+    } else if (diary.meals.length == 1) {
+      meal = diary.meals.first;
+    } else {
+      meal = await _pickMeal(diary.meals);
+    }
+    if (meal == null || !mounted) return;
+    photo ? await _photoFlow(meal) : await _addFood(meal);
+
+    // The meal was made only to hold this add. Backed out of with nothing
+    // in it and no photo, it is taken away again rather than left as an
+    // empty "Meal 1" the user never asked for.
+    if (!created) return;
+    await _load(silent: true);
+    final id = meal.mealId;
+    final after = _diary?.meals.where((m) => m.mealId == id).firstOrNull;
+    if (after != null && after.items.isEmpty && after.photoUrl == null) {
+      try {
+        await MealService.instance.deleteMeal(id);
+      } on ApiException {
+        // Left as an empty meal; the user can delete it from its menu.
+      }
+      await _load(silent: true);
+    }
+  }
+
+  /// Which meal a quick add goes into; null when dismissed.
+  Future<Meal?> _pickMeal(List<Meal> meals) async {
+    final colors = context.colors;
+    final choice = await showModalBottomSheet<Object>(
+      context: context,
+      backgroundColor: colors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final entry in meals.indexed)
+                ListTile(
+                  leading: Icon(Icons.restaurant_outlined, color: colors.primary1),
+                  title: Text(entry.$2.name ?? _placeholderName(entry.$1),
+                      style: TextStyle(color: colors.textPrimary)),
+                  trailing: Text(
+                      '${entry.$2.totals.energyKcal.round()} ${AppStrings.of('unit_kcal')}',
+                      style: TextStyle(color: colors.textSecondary, fontSize: 12.5)),
+                  onTap: () => Navigator.pop(context, entry.$2),
+                ),
+              ListTile(
+                leading: Icon(Icons.add, color: colors.textSecondary),
+                title: Text(AppStrings.of('btn_add_meal'),
+                    style: TextStyle(color: colors.textPrimary)),
+                onTap: () => Navigator.pop(context, 'new'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (choice is Meal) return choice;
+    if (choice != 'new' || !mounted) return null;
+    try {
+      final created = await MealService.instance.createMeal(date: _date);
+      await _load(silent: true);
+      return created;
+    } on ApiException catch (e) {
+      _toast(e.message);
+      return null;
+    }
+  }
+
+  /// The diary's history, opened from the tab's title bar.
+  void openHistory() => _openHistory();
+
   /// [silent] refreshes what is already drawn without a spinner and without
   /// replacing it by an error - the reconcile after a write, not a first load.
   Future<void> _load({bool silent = false}) async {
@@ -412,6 +510,68 @@ class MealDiaryViewState extends State<MealDiaryView> {
     );
   }
 
+  /// Tapping a food: everything that can be done to it, in one sheet. The
+  /// row itself used to carry a pencil and a cross on every line.
+  Future<void> _itemActions(MealItem item) async {
+    final colors = context.colors;
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: colors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                child: Text(item.foodName,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        color: colors.textPrimary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700)),
+              ),
+              ListTile(
+                leading: Icon(Icons.edit_outlined, color: colors.primary1),
+                title: Text(AppStrings.of('btn_edit_amount'),
+                    style: TextStyle(color: colors.textPrimary)),
+                onTap: () => Navigator.pop(context, 'edit'),
+              ),
+              if (item.foodId != null)
+                ListTile(
+                  leading: Icon(Icons.menu_book_outlined, color: colors.primary1),
+                  title: Text(AppStrings.of('btn_view_recipe'),
+                      style: TextStyle(color: colors.textPrimary)),
+                  onTap: () => Navigator.pop(context, 'view'),
+                ),
+              ListTile(
+                leading: const Icon(Icons.delete_outline, color: Color(0xFFE74C3C)),
+                title: Text(AppStrings.of('btn_remove_food'),
+                    style: const TextStyle(color: Color(0xFFE74C3C))),
+                onTap: () => Navigator.pop(context, 'remove'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    switch (action) {
+      case 'edit':
+        await _editItem(item);
+      case 'view':
+        _viewFood(item);
+      case 'remove':
+        await _removeItem(item);
+    }
+  }
+
   void _viewFood(MealItem item) {
     final foodId = item.foodId;
     if (foodId == null) return;
@@ -516,7 +676,6 @@ class MealDiaryViewState extends State<MealDiaryView> {
             onPrevious: () => _shiftDay(-1),
             // The future is open: that is where a plan is made.
             onNext: () => _shiftDay(1),
-            onHistory: _openHistory,
             onPickDate: _pickDate,
           ),
           const SizedBox(height: 16),
@@ -545,8 +704,7 @@ class MealDiaryViewState extends State<MealDiaryView> {
               onAdd: () => _addFood(entry.$2),
               onPhoto: () => _photoMenu(entry.$2),
               onRemoveItem: _removeItem,
-              onEditItem: _editItem,
-              onViewItem: _viewFood,
+              onItemActions: _itemActions,
               onToggleItem: _toggleItem,
               onRename: () => _renameMeal(entry.$2, entry.$1),
               onEditNote: _editNote,
@@ -579,7 +737,6 @@ class _DayBar extends StatelessWidget {
   final bool isTomorrow;
   final VoidCallback onPrevious;
   final VoidCallback onNext;
-  final VoidCallback onHistory;
   final VoidCallback onPickDate;
 
   const _DayBar({
@@ -588,7 +745,6 @@ class _DayBar extends StatelessWidget {
     required this.isTomorrow,
     required this.onPrevious,
     required this.onNext,
-    required this.onHistory,
     required this.onPickDate,
   });
 
@@ -604,10 +760,6 @@ class _DayBar extends StatelessWidget {
 
     return Row(
       children: [
-        IconButton(
-          onPressed: onHistory,
-          icon: Icon(Icons.bar_chart_rounded, color: colors.textSecondary),
-        ),
         IconButton(
           onPressed: onPrevious,
           icon: Icon(Icons.chevron_left, color: colors.textPrimary),
@@ -646,8 +798,6 @@ class _DayBar extends StatelessWidget {
           onPressed: onNext,
           icon: Icon(Icons.chevron_right, color: colors.textPrimary),
         ),
-        // Balances the history icon on the left so the date stays centered.
-        const SizedBox(width: 48),
       ],
     );
   }
@@ -812,8 +962,7 @@ class _MealSection extends StatelessWidget {
   final VoidCallback onAdd;
   final VoidCallback onPhoto;
   final Future<void> Function(MealItem) onRemoveItem;
-  final void Function(MealItem) onEditItem;
-  final void Function(MealItem) onViewItem;
+  final Future<void> Function(MealItem) onItemActions;
   final Future<void> Function(MealItem) onToggleItem;
   final VoidCallback onRename;
   final Future<void> Function(Meal) onEditNote;
@@ -825,8 +974,7 @@ class _MealSection extends StatelessWidget {
     required this.onAdd,
     required this.onPhoto,
     required this.onRemoveItem,
-    required this.onEditItem,
-    required this.onViewItem,
+    required this.onItemActions,
     required this.onToggleItem,
     required this.onRename,
     required this.onEditNote,
@@ -881,12 +1029,6 @@ class _MealSection extends StatelessWidget {
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-              IconButton(
-                onPressed: onAdd,
-                visualDensity: VisualDensity.compact,
-                icon: Icon(Icons.add_circle_outline,
-                    color: colors.primary1, size: 22),
-              ),
               PopupMenuButton<void>(
                 icon: Icon(Icons.more_vert, color: colors.textSecondary, size: 20),
                 padding: EdgeInsets.zero,
@@ -897,6 +1039,15 @@ class _MealSection extends StatelessWidget {
                     child: Text(AppStrings.of('title_rename_meal'),
                         style: TextStyle(color: colors.textPrimary, fontSize: 13)),
                   ),
+                  if (meal.mealId > 0)
+                    PopupMenuItem(
+                      onTap: onPhoto,
+                      child: Text(
+                          AppStrings.of(meal.photoUrl == null
+                              ? 'btn_meal_photo'
+                              : 'btn_meal_photo_view'),
+                          style: TextStyle(color: colors.textPrimary, fontSize: 13)),
+                    ),
                   PopupMenuItem(
                     onTap: () => onEditNote(meal),
                     child: Text(AppStrings.of('title_meal_note'),
@@ -922,9 +1073,9 @@ class _MealSection extends StatelessWidget {
               ),
             ),
           ],
-          // Not under a meal still waiting for its real id: there is nothing
-          // to attach a photo to yet.
-          if (meal.mealId > 0) ...[
+          // Shown once there is one. Taking one is in the meal's menu and in
+          // the food picker, not an empty slot under every meal.
+          if (meal.mealId > 0 && meal.photoUrl != null) ...[
             const SizedBox(height: 6),
             _MealPhoto(meal: meal, onTap: onPhoto),
           ],
@@ -938,17 +1089,44 @@ class _MealSection extends StatelessWidget {
             )
           else
             for (final item in items)
-              _ItemRow(
-                item: item,
-                onRemove: () => onRemoveItem(item),
-                onEdit: () => onEditItem(item),
-                onTap: item.foodId == null ? null : () => onViewItem(item),
-                // An eaten food that was never planned has nothing to go back
-                // to, so its check is a mark rather than a button.
-                onToggle: item.isPlanned || item.hasPlan
-                    ? () => onToggleItem(item)
-                    : null,
+              // Swipe left to remove; tap for the rest.
+              Dismissible(
+                key: ValueKey('meal-item-${item.mealItemId}'),
+                direction: item.mealItemId > 0
+                    ? DismissDirection.endToStart
+                    : DismissDirection.none,
+                background: Container(
+                  alignment: Alignment.centerRight,
+                  padding: const EdgeInsets.only(right: 16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE74C3C),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.delete_outline, color: Colors.white),
+                ),
+                onDismissed: (_) => onRemoveItem(item),
+                child: _ItemRow(
+                  item: item,
+                  onTap: () => onItemActions(item),
+                  // An eaten food that was never planned has nothing to go
+                  // back to, so its check is a mark rather than a button.
+                  onToggle: item.isPlanned || item.hasPlan
+                      ? () => onToggleItem(item)
+                      : null,
+                ),
               ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: meal.mealId > 0 ? onAdd : null,
+              icon: Icon(Icons.add, size: 19, color: colors.primary1),
+              label: Text(AppStrings.of('btn_log_food'),
+                  style: TextStyle(
+                      color: colors.primary1,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600)),
+            ),
+          ),
         ],
       ),
     );
@@ -967,33 +1145,6 @@ class _MealPhoto extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    if (meal.photoUrl == null) {
-      return Padding(
-        padding: const EdgeInsets.only(right: 8, bottom: 4),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: DottedBorderBox(
-            child: Row(
-              children: [
-                Icon(Icons.photo_camera_outlined,
-                    size: 18, color: colors.primary1),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    AppStrings.of('msg_photo_slot'),
-                    style: TextStyle(color: colors.textSecondary, fontSize: 11.5),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
     return Padding(
       padding: const EdgeInsets.only(right: 8, bottom: 4),
       child: GestureDetector(
@@ -1036,40 +1187,14 @@ class _MealPhotoImage extends StatelessWidget {
   }
 }
 
-/// A dashed-looking slot. Kept local because nothing else needs it yet.
-class DottedBorderBox extends StatelessWidget {
-  final Widget child;
-
-  const DottedBorderBox({super.key, required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: colors.textSecondary.withValues(alpha: 0.25),
-        ),
-      ),
-      child: child,
-    );
-  }
-}
-
 class _ItemRow extends StatelessWidget {
   final MealItem item;
-  final VoidCallback onRemove;
-  final VoidCallback onEdit;
-  final VoidCallback? onTap;
+  final VoidCallback onTap;
   final VoidCallback? onToggle;
 
   const _ItemRow({
     required this.item,
-    required this.onRemove,
-    required this.onEdit,
-    this.onTap,
+    required this.onTap,
     this.onToggle,
   });
 
@@ -1126,43 +1251,48 @@ class _ItemRow extends StatelessWidget {
           Expanded(
             child: InkWell(
               onTap: onTap,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    item.foodName,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: textColor, fontSize: 13.5),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    detail,
-                    style: TextStyle(color: colors.textSecondary, fontSize: 11.5),
-                  ),
-                ],
+              borderRadius: BorderRadius.circular(10),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.foodName,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: textColor, fontSize: 13.5),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            detail,
+                            style: TextStyle(
+                                color: colors.textSecondary, fontSize: 11.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${item.energyKcal.round()}',
+                      style: TextStyle(
+                        color: textColor,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        fontStyle:
+                            planned ? FontStyle.italic : FontStyle.normal,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                  ],
+                ),
               ),
             ),
-          ),
-          Text(
-            '${item.energyKcal.round()}',
-            style: TextStyle(
-              color: textColor,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              fontStyle: planned ? FontStyle.italic : FontStyle.normal,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-          IconButton(
-            onPressed: onEdit,
-            visualDensity: VisualDensity.compact,
-            icon: Icon(Icons.edit_outlined, size: 16, color: colors.textSecondary),
-          ),
-          IconButton(
-            onPressed: onRemove,
-            visualDensity: VisualDensity.compact,
-            icon: Icon(Icons.close, size: 17, color: colors.textSecondary),
           ),
         ],
       ),

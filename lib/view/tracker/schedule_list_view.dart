@@ -136,7 +136,7 @@ class _ScheduleListViewState extends State<ScheduleListView> {
   Future<void> _create() async {
     final name = await showDialog<String>(
       context: context,
-      builder: (_) => const _NameDialog(),
+      builder: (_) => const PlanNameDialog(),
     );
     if (name == null || name.isEmpty) return;
 
@@ -157,7 +157,7 @@ class _ScheduleListViewState extends State<ScheduleListView> {
   Future<void> _rename(WorkoutPlan plan) async {
     final name = await showDialog<String>(
       context: context,
-      builder: (_) => _NameDialog(initial: plan.name),
+      builder: (_) => PlanNameDialog(initial: plan.name),
     );
     if (name == null || name.isEmpty || name == plan.name) return;
     await _mutate(
@@ -436,16 +436,16 @@ class _ScheduleCard extends StatelessWidget {
   }
 }
 
-class _NameDialog extends StatefulWidget {
+class PlanNameDialog extends StatefulWidget {
   final String? initial;
 
-  const _NameDialog({this.initial});
+  const PlanNameDialog({super.key, this.initial});
 
   @override
-  State<_NameDialog> createState() => _NameDialogState();
+  State<PlanNameDialog> createState() => _PlanNameDialogState();
 }
 
-class _NameDialogState extends State<_NameDialog> {
+class _PlanNameDialogState extends State<PlanNameDialog> {
   late final TextEditingController _controller =
       TextEditingController(text: widget.initial ?? '');
 

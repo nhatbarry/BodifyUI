@@ -46,7 +46,7 @@ class HomeService {
           'history_to': _iso(historyTo!),
         }),
         headers: {'Authorization': 'Bearer $token'},
-      ).timeout(const Duration(seconds: 20));
+      ).timeout(const Duration(seconds: 120));
       if (response.statusCode != 200) return null;
       return jsonDecode(response.body) as Map<String, dynamic>;
     } catch (_) {

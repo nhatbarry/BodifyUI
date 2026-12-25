@@ -32,7 +32,7 @@ class ExerciseService {
       final uri = ApiConfig.path(path).replace(queryParameters: query);
       response = await HttpDiskCache.instance
           .get(_client, uri)
-          .timeout(const Duration(seconds: 20));
+          .timeout(const Duration(seconds: 120));
     } on TimeoutException {
       throw const ApiException('The server took too long to respond.');
     } catch (_) {

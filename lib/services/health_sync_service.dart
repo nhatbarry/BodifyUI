@@ -185,7 +185,7 @@ class HealthSyncService {
             'days': days.map((d) => d.toJson()).toList(),
           }),
         )
-        .timeout(const Duration(seconds: 20));
+        .timeout(const Duration(seconds: 120));
 
     var response = await send(token);
     if (response.statusCode == 401) {

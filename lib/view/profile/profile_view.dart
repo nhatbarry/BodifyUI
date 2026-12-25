@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../common/app_colors.dart';
 import '../../common_widget/achievement_strip.dart';
+import '../../common_widget/progress_summary_card.dart';
 import '../../common_widget/recent_exercises_section.dart';
 import '../../common_widget/round_button.dart';
 import '../../common_widget/title_subtitle_cell.dart';
@@ -30,6 +31,7 @@ class ProfileView extends StatefulWidget {
 class ProfileViewState extends State<ProfileView> {
   final _achievementsKey = GlobalKey<AchievementStripState>();
   final _recentExercisesKey = GlobalKey<RecentExercisesSectionState>();
+  final _progressKey = GlobalKey<ProgressSummaryCardState>();
 
   Profile? _profile;
 
@@ -37,6 +39,7 @@ class ProfileViewState extends State<ProfileView> {
     _loadProfile();
     _achievementsKey.currentState?.reload();
     _recentExercisesKey.currentState?.reload();
+    _progressKey.currentState?.reload();
   }
 
   @override
@@ -93,7 +96,7 @@ class ProfileViewState extends State<ProfileView> {
         elevation: 0,
         leadingWidth: 0,
         title: Text(
-          tr('title_profile'),
+          tr('nav_me'),
           style: TextStyle(
               color: context.colors.textPrimary,
               fontSize: 16,
@@ -118,7 +121,9 @@ class ProfileViewState extends State<ProfileView> {
               _profileHeader(),
               const SizedBox(height: 20),
               _profileStats(),
-              const SizedBox(height: 26),
+              const SizedBox(height: 20),
+              ProgressSummaryCard(key: _progressKey),
+              const SizedBox(height: 24),
               // The badges and the history both belong to the person, not to
               // the settings: this is the screen about who you are and what
               // you have done.

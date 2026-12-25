@@ -201,7 +201,7 @@ class SocialAuthService {
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode(body),
           )
-          .timeout(const Duration(seconds: 20));
+          .timeout(const Duration(seconds: 120));
     } on TimeoutException {
       throw const ApiException('The server took too long to respond.');
     } catch (_) {

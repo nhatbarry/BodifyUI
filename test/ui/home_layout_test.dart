@@ -66,7 +66,12 @@ void main() {
                 // Status and gesture bars should not hide content or targets.
                 padding: const EdgeInsets.only(top: 24, bottom: 24),
               ),
-              child: const HomeView(),
+              child: HomeView(
+                onOpenWorkout: () {},
+                onOpenNutrition: () {},
+                onAddFood: () {},
+                onPhoto: () {},
+              ),
             ),
           ));
           await tester.pumpAndSettle();
@@ -76,11 +81,12 @@ void main() {
           expect(tokenReads, greaterThanOrEqualTo(3));
           expect(find.byType(CircularProgressIndicator), findsNothing);
           expect(find.text(tr('label_bodify_user')), findsOneWidget);
-          expect(find.text(tr('title_bmi')), findsOneWidget);
-          expect(find.text(tr('msg_bmi_load_failed')), findsOneWidget);
+          expect(find.text(tr('label_bmi_short')), findsOneWidget);
+          // Today's workout and today's nutrition each say they failed.
+          expect(find.text(tr('msg_today_load_failed')), findsNWidgets(2));
           expect(find.text(tr('msg_activity_load_failed')), findsOneWidget);
           expect(find.text(tr('msg_health_unavailable')), findsOneWidget);
-          expect(find.text(tr('btn_retry')), findsNWidgets(2));
+          expect(find.text(tr('btn_retry')), findsNWidgets(3));
           expect(find.text('–'), findsWidgets,
               reason: 'Unknown measurements use a missing-value marker.');
           expect(
@@ -92,9 +98,9 @@ void main() {
                 'An absent session must not fabricate BMI or health values.',
           );
 
-          // Reach and use both real error actions, including the activity card
-          // below the fold on a small phone or in landscape.
-          for (var index = 0; index < 2; index++) {
+          // Reach and use every real error action, including the activity
+          // card below the fold on a small phone or in landscape.
+          for (var index = 0; index < 3; index++) {
             final retry = find.text(tr('btn_retry')).at(index);
             final button = find
                 .ancestor(
@@ -115,7 +121,7 @@ void main() {
             await tester.pumpAndSettle();
             expect(tokenReads, greaterThan(previousReads),
                 reason: 'Retry must call the actual service again.');
-            expect(find.text(tr('msg_bmi_load_failed')), findsOneWidget);
+            expect(find.text(tr('msg_today_load_failed')), findsNWidgets(2));
             expect(find.text(tr('msg_activity_load_failed')), findsOneWidget);
             expect(tester.takeException(), isNull,
                 reason: 'Retry must preserve a stable, readable error layout.');

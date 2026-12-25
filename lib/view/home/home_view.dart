@@ -17,11 +17,25 @@ import '../../services/body_metric_service.dart';
 import '../../services/health_sync_service.dart';
 import '../../services/profile_service.dart';
 import '../body_metrics/bmi_view.dart';
-import 'notification_view.dart';
 import '../../common_widget/activity_progress_card.dart';
+import '../../common_widget/today_nutrition_card.dart';
+import '../../common_widget/today_workout_card.dart';
 
 class HomeView extends StatefulWidget {
-  const HomeView({super.key});
+  /// Switch to the Workout / Nutrition tabs, and open the diary's add-food
+  /// or photo flow on today.
+  final VoidCallback onOpenWorkout;
+  final VoidCallback onOpenNutrition;
+  final VoidCallback onAddFood;
+  final VoidCallback onPhoto;
+
+  const HomeView({
+    super.key,
+    required this.onOpenWorkout,
+    required this.onOpenNutrition,
+    required this.onAddFood,
+    required this.onPhoto,
+  });
 
   @override
   HomeViewState createState() => HomeViewState();
@@ -33,11 +47,21 @@ class HomeView extends StatefulWidget {
 /// just finished elsewhere in the app.
 class HomeViewState extends State<HomeView> {
   final _activityKey = GlobalKey<ActivityProgressCardState>();
+  final _workoutKey = GlobalKey<TodayWorkoutCardState>();
+  final _nutritionKey = GlobalKey<TodayNutritionCardState>();
+
+  /// The intraday heart-rate chart, opened by tapping the heart-rate tile.
+  bool _showHeartChart = false;
+
+  /// Today's two cards: the plan or diary may have changed on another tab.
+  void refreshToday() {
+    _workoutKey.currentState?.reload();
+    _nutritionKey.currentState?.reload();
+  }
 
   BodyMetric? _latestMetric;
   Profile? _profile;
   bool _metricLoading = false;
-  bool _metricError = false;
 
   void refreshActivity() => _activityKey.currentState?.reload();
 
@@ -79,13 +103,12 @@ class HomeViewState extends State<HomeView> {
     if (!mounted || _metricLoading) return;
     setState(() {
       _metricLoading = true;
-      _metricError = false;
     });
     try {
       final metric = await BodyMetricService.instance.latest();
       if (mounted) setState(() => _latestMetric = metric);
     } catch (_) {
-      if (mounted) setState(() => _metricError = true);
+      // The BMI tile shows a dash; pulling to refresh tries again.
     } finally {
       if (mounted) setState(() => _metricLoading = false);
     }
@@ -197,15 +220,24 @@ class HomeViewState extends State<HomeView> {
       _loadLatestMetric(),
       _loadHealth(),
       _activityKey.currentState?.reload() ?? Future<void>.value(),
+      _workoutKey.currentState?.reload() ?? Future<void>.value(),
+      _nutritionKey.currentState?.reload() ?? Future<void>.value(),
     ]);
+  }
+
+  /// "Hôm nay, 22/12" over the greeting.
+  String get _dateLine {
+    final now = DateTime.now();
+    return '${tr('title_today')}, '
+        '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}';
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final type = Theme.of(context).textTheme;
-    final today = _health?.today;
     final spots = _heartRateSpots();
+    final name = _profile?.name;
 
     return Scaffold(
       backgroundColor: colors.surface,
@@ -222,103 +254,72 @@ class HomeViewState extends State<HomeView> {
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 720),
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      tr('label_welcome_back'),
-                                      style: type.bodyMedium?.copyWith(
-                                        color: colors.textSecondary,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      _profile?.name ?? tr('label_bodify_user'),
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: type.titleLarge?.copyWith(
-                                        color: colors.textPrimary,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              IconButton(
-                                tooltip: tr('title_notification_section'),
-                                onPressed: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => const NotificationView(),
-                                    ),
-                                  );
-                                },
-                                icon: Icon(
-                                  Icons.notifications_none_rounded,
-                                  color: colors.textPrimary,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 24),
-                          _bmiCard(),
-                          const SizedBox(height: 28),
                           Text(
-                            tr('title_activity_status'),
-                            style: type.titleMedium?.copyWith(
+                            _dateLine,
+                            style: type.bodyMedium
+                                ?.copyWith(color: colors.textSecondary),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            name == null || name.trim().isEmpty
+                                ? tr('label_bodify_user')
+                                : tr('label_greeting').replaceFirst('{name}', name),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: type.titleLarge?.copyWith(
                               color: colors.textPrimary,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                          const SizedBox(height: 12),
-                          _heartRateCard(today, spots),
+                          const SizedBox(height: 18),
+                          TodayWorkoutCard(
+                            key: _workoutKey,
+                            onOpenWorkout: widget.onOpenWorkout,
+                            onWorkoutChanged: refreshActivity,
+                          ),
                           const SizedBox(height: 16),
-                          LayoutBuilder(
-                            builder: (context, constraints) {
-                              final distance = _metricCard(
-                                tr('label_distance'),
-                                today?.distanceM == null
-                                    ? null
-                                    : '${(today!.distanceM! / 1000).toStringAsFixed(2)} km',
-                              );
-                              final steps = _metricCard(
-                                tr('label_steps'),
-                                today?.steps?.toString(),
-                              );
-                              final largeText =
-                                  MediaQuery.textScalerOf(context).scale(14) >
-                                      21;
-                              if (constraints.maxWidth < 300 || largeText) {
-                                return Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    distance,
-                                    const SizedBox(height: 12),
-                                    steps,
-                                  ],
-                                );
-                              }
-                              return Row(
+                          TodayNutritionCard(
+                            key: _nutritionKey,
+                            onOpenDiary: widget.onOpenNutrition,
+                            onAddFood: widget.onAddFood,
+                            onPhoto: widget.onPhoto,
+                          ),
+                          const SizedBox(height: 16),
+                          _healthTiles(spots),
+                          if (_health?.access != HealthAccess.granted ||
+                              _healthError) ...[
+                            const SizedBox(height: 12),
+                            Container(
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: colors.surfaceVariant,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: _heartRateCaption(_health?.today),
+                            ),
+                          ],
+                          if (_showHeartChart && spots.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            Container(
+                              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                              decoration: BoxDecoration(
+                                color: colors.surfaceVariant,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Expanded(child: distance),
-                                  const SizedBox(width: 16),
-                                  Expanded(child: steps),
+                                  _heartRateCaption(_health?.today),
+                                  const SizedBox(height: 12),
+                                  _heartRateChart(spots),
                                 ],
-                              );
-                            },
-                          ),
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 24),
                           ActivityProgressCard(key: _activityKey),
                         ],
@@ -339,146 +340,86 @@ class HomeViewState extends State<HomeView> {
     );
   }
 
-  Widget _bmiCard() {
-    final colors = context.colors;
-    final type = Theme.of(context).textTheme;
+  /// Steps, distance, heart rate and BMI in one row of small tiles. They are
+  /// glanced at, not studied: the heart-rate tile opens the day's chart and
+  /// the BMI tile the measurements screen.
+  Widget _healthTiles(List<FlSpot> spots) {
+    final today = _health?.today;
     final bmi = _latestMetric?.bmi;
-    final foreground = colors.onPrimary;
-    final caption = _metricError
-        ? tr('msg_bmi_load_failed')
-        : _metricLoading && bmi == null
-            ? tr('msg_loading')
-            : bmi == null
-                ? tr('msg_no_bmi_yet')
-                : bmiCategoryLabel(bmi);
-
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors:
-              bmi == null ? colors.primaryGradient : bmiCategoryGradient(bmi),
-        ),
-        borderRadius: BorderRadius.circular(20),
+    final tiles = [
+      _tile(
+        today?.steps?.toString(),
+        tr('label_steps'),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            tr('title_bmi'),
-            style: type.titleMedium?.copyWith(
-              color: foreground,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 12),
-          // BMI is a measurement, not a completion percentage. A fixed pie
-          // slice implied a target that the user had never configured.
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final value = Text(
-                bmi?.toStringAsFixed(1) ?? '–',
-                style: type.displaySmall?.copyWith(
-                  color: foreground,
-                  fontWeight: FontWeight.w700,
-                ),
-              );
-              final description = Text(
-                caption,
-                style: type.bodyMedium?.copyWith(color: foreground),
-              );
-              if (constraints.maxWidth < 280 ||
-                  MediaQuery.textScalerOf(context).scale(14) > 21) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [value, const SizedBox(height: 8), description],
-                );
-              }
-              return Row(
-                children: [
-                  value,
-                  const SizedBox(width: 20),
-                  Expanded(child: description),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            children: [
-              OutlinedButton.icon(
-                onPressed: _openBmi,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: foreground,
-                  side: BorderSide(color: foreground),
-                  minimumSize: const Size(48, 48),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                  textStyle:
-                      type.labelLarge?.copyWith(fontWeight: FontWeight.w700),
-                ),
-                label: Text(tr('btn_view_more')),
-                icon: const Icon(Icons.arrow_forward_rounded, size: 20),
-                iconAlignment: IconAlignment.end,
-              ),
-              if (_metricError)
-                TextButton(
-                  onPressed: _loadLatestMetric,
-                  style: TextButton.styleFrom(
-                    foregroundColor: foreground,
-                    minimumSize: const Size(48, 48),
-                  ),
-                  child: Text(tr('btn_retry')),
-                ),
-            ],
-          ),
-        ],
+      _tile(
+        today?.distanceM == null
+            ? null
+            : '${(today!.distanceM! / 1000).toStringAsFixed(1)} km',
+        tr('label_distance'),
       ),
-    );
+      _tile(
+        spots.isEmpty ? null : '${_health!.heartRate.last.bpm}',
+        tr('label_heart_rate'),
+        onTap: spots.isEmpty
+            ? null
+            : () => setState(() => _showHeartChart = !_showHeartChart),
+        selected: _showHeartChart,
+      ),
+      _tile(
+        bmi?.toStringAsFixed(1),
+        tr('label_bmi_short'),
+        onTap: _openBmi,
+      ),
+    ];
+    return LayoutBuilder(builder: (context, constraints) {
+      final large = MediaQuery.textScalerOf(context).scale(14) > 19;
+      final columns = constraints.maxWidth < 320 || large ? 2 : 4;
+      const gap = 8.0;
+      final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
+      return Wrap(
+        spacing: gap,
+        runSpacing: gap,
+        children: [for (final t in tiles) SizedBox(width: width, child: t)],
+      );
+    });
   }
 
-  Widget _heartRateCard(HealthDay? today, List<FlSpot> spots) {
+  Widget _tile(String? value, String label,
+      {VoidCallback? onTap, bool selected = false}) {
     final colors = context.colors;
-    final type = Theme.of(context).textTheme;
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: colors.surfaceVariant,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            tr('label_heart_rate'),
-            style: type.titleMedium?.copyWith(
-              color: colors.textPrimary,
-              fontWeight: FontWeight.w700,
-            ),
+    return Material(
+      color: selected
+          ? colors.primary1.withValues(alpha: 0.15)
+          : colors.surfaceVariant,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 10, 8, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                value ?? '–',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: value == null ? colors.textSecondary : colors.textPrimary,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: colors.textSecondary, fontSize: 11),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            // Keep the latest real watch reading; absence is never zero BPM.
-            spots.isEmpty
-                ? '–'
-                : '${_health!.heartRate.last.bpm} ${tr('unit_bpm')}',
-            style: type.headlineSmall?.copyWith(
-              color: colors.textPrimary,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 8),
-          _heartRateCaption(today),
-          if (spots.isNotEmpty) ...[
-            const SizedBox(height: 20),
-            _heartRateChart(spots),
-          ],
-        ],
+        ),
       ),
     );
   }
@@ -653,48 +594,5 @@ class HomeViewState extends State<HomeView> {
     );
   }
 
-  Widget _metricCard(String title, String? value) {
-    final colors = context.colors;
-    final type = Theme.of(context).textTheme;
-    final connected = _health?.access == HealthAccess.granted;
-    final status = _healthLoading
-        ? tr('msg_loading')
-        : _healthError
-            ? tr('msg_health_load_failed')
-            : tr(connected ? 'label_today' : 'msg_not_connected');
 
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: colors.surfaceVariant,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            title,
-            style: type.titleSmall?.copyWith(
-              color: colors.textPrimary,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            value ?? '–',
-            style: type.headlineSmall?.copyWith(
-              color: value == null ? colors.textSecondary : colors.textPrimary,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            status,
-            style: type.bodySmall?.copyWith(color: colors.textSecondary),
-          ),
-        ],
-      ),
-    );
-  }
 }
