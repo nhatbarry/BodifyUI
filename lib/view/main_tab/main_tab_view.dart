@@ -30,6 +30,10 @@ class _MainTabViewState extends State<MainTabView> {
 
   int selectTab = _home;
 
+  /// Tabs to go back through, latest last. Each tab appears at most once, so
+  /// hopping between two tabs does not take as many Back presses to undo.
+  final List<int> _tabHistory = [];
+
   // Built once and kept alive for the life of this screen, rather than a
   // fresh `HomeView()` swapped in on every tap. Rebuilding destroyed and
   // recreated the whole subtree on every switch, so each tab's initState()
@@ -67,8 +71,32 @@ class _MainTabViewState extends State<MainTabView> {
       return;
     }
     final t = Perf.instance.timer('tab_switch');
-    setState(() => selectTab = tab);
+    setState(() {
+      _tabHistory
+        ..remove(tab)
+        ..remove(selectTab)
+        ..add(selectTab);
+      selectTab = tab;
+    });
     t.done();
+  }
+
+  /// The system Back button: the previous tab, refreshed as a tap would.
+  void _goBackToPreviousTab() {
+    if (_tabHistory.isEmpty) return;
+    final left = selectTab;
+    switch (_tabHistory.last) {
+      case _home:
+        _selectHome();
+      case _workout:
+        _selectWorkout();
+      case _me:
+        _selectProfile();
+      case final tab:
+        _switchTo(tab);
+    }
+    // Going back is not a visit: the tab just left must not be next in line.
+    setState(() => _tabHistory.remove(left));
   }
 
   void _selectHome() {
@@ -144,71 +172,78 @@ class _MainTabViewState extends State<MainTabView> {
     ];
     final navigationHeight = _navigationHeight(labels);
 
-    return Scaffold(
-      backgroundColor: colors.surface,
-      body: FadeIndexedStack(index: selectTab, children: _tabs),
-      bottomNavigationBar: Container(
-        // The surface colour is painted on a plain Container first and only
-        // then is the inset reserved (via SafeArea) for the tappable row, so
-        // the bar reaches the device's rounded bottom edge instead of
-        // stopping short of the home-indicator / gesture-nav inset.
-        decoration: BoxDecoration(color: colors.surface, boxShadow: const [
-          BoxShadow(color: Colors.black12, blurRadius: 6, offset: Offset(0, -2))
-        ]),
-        child: SafeArea(
-          top: false,
-          child: Material(
-            color: colors.surface,
-            child: SizedBox(
-              height: navigationHeight,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: TabButton(
-                        icon: 'assets/img/home_tab.png',
-                        selectIcon: 'assets/img/home_tab_select.png',
-                        label: labels[_home],
-                        isActive: selectTab == _home,
-                        onTap: _selectHome,
+    return PopScope(
+      // Only with no tab left to return to does Back leave the app.
+      canPop: _tabHistory.isEmpty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _goBackToPreviousTab();
+      },
+      child: Scaffold(
+        backgroundColor: colors.surface,
+        body: FadeIndexedStack(index: selectTab, children: _tabs),
+        bottomNavigationBar: Container(
+          // The surface colour is painted on a plain Container first and only
+          // then is the inset reserved (via SafeArea) for the tappable row, so
+          // the bar reaches the device's rounded bottom edge instead of
+          // stopping short of the home-indicator / gesture-nav inset.
+          decoration: BoxDecoration(color: colors.surface, boxShadow: const [
+            BoxShadow(color: Colors.black12, blurRadius: 6, offset: Offset(0, -2))
+          ]),
+          child: SafeArea(
+            top: false,
+            child: Material(
+              color: colors.surface,
+              child: SizedBox(
+                height: navigationHeight,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: TabButton(
+                          icon: 'assets/img/home_tab.png',
+                          selectIcon: 'assets/img/home_tab_select.png',
+                          label: labels[_home],
+                          isActive: selectTab == _home,
+                          onTap: _selectHome,
+                        ),
                       ),
-                    ),
-                    Expanded(
-                      child: TabButton(
-                        iconData: Icons.fitness_center,
-                        label: labels[_workout],
-                        isActive: selectTab == _workout,
-                        onTap: _selectWorkout,
+                      Expanded(
+                        child: TabButton(
+                          iconData: Icons.fitness_center,
+                          label: labels[_workout],
+                          isActive: selectTab == _workout,
+                          onTap: _selectWorkout,
+                        ),
                       ),
-                    ),
-                    Expanded(
-                      child: TabButton(
-                        iconData: Icons.restaurant_outlined,
-                        label: labels[_nutrition],
-                        isActive: selectTab == _nutrition,
-                        onTap: () => _switchTo(_nutrition),
+                      Expanded(
+                        child: TabButton(
+                          iconData: Icons.restaurant_outlined,
+                          label: labels[_nutrition],
+                          isActive: selectTab == _nutrition,
+                          onTap: () => _switchTo(_nutrition),
+                        ),
                       ),
-                    ),
-                    Expanded(
-                      child: TabButton(
-                        iconData: Icons.auto_awesome,
-                        label: labels[_coach],
-                        isActive: selectTab == _coach,
-                        onTap: () => _switchTo(_coach),
+                      Expanded(
+                        child: TabButton(
+                          iconData: Icons.auto_awesome,
+                          label: labels[_coach],
+                          isActive: selectTab == _coach,
+                          onTap: () => _switchTo(_coach),
+                        ),
                       ),
-                    ),
-                    Expanded(
-                      child: TabButton(
-                        icon: 'assets/img/profile_tab.png',
-                        selectIcon: 'assets/img/profile_tab_select.png',
-                        label: labels[_me],
-                        isActive: selectTab == _me,
-                        onTap: _selectProfile,
+                      Expanded(
+                        child: TabButton(
+                          icon: 'assets/img/profile_tab.png',
+                          selectIcon: 'assets/img/profile_tab_select.png',
+                          label: labels[_me],
+                          isActive: selectTab == _me,
+                          onTap: _selectProfile,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
